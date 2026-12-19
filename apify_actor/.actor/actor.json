@@ -1,0 +1,10 @@
+{
+  "actorSpecification": 1,
+  "name": "xestal-global-alpha-collector",
+  "title": "Xestal Global Alpha Multi-Market Collector",
+  "description": "Free-tier friendly collector for Stocktwits (US/Crypto), Telegram public previews, Naver Mobile Stock News (KR), AAStocks EN/TC (HK), HKEXnews RSS, and optional Daum Finance cloud probe with incremental KV dedup state and zero fabricated engagement fields.",
+  "version": "0.1",
+  "buildTag": "latest",
+  "dockerfile": "../Dockerfile",
+  "input": "./input_schema.json"
+}

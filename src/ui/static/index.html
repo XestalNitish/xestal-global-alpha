@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Xestal Global Alpha — Quantitative Research Terminal</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Institutional Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">XA</span>
+        <div>
+          <h1 class="brand-title">Xestal Global Alpha</h1>
+          <div class="brand-sub">Global Equity, ETF &amp; Crypto Sentiment + Leak-Free n+1 Forecasting Terminal</div>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span id="active-tier-badge" class="pill pill-muted">No Run Loaded</span>
+        <span id="runtime-pill" class="pill pill-neutral">CPU-only</span>
+        <button id="toggle-log-btn" type="button" class="btn btn-ghost">Execution Log <span id="log-count" class="count-tag">0</span></button>
+      </div>
+    </header>
+
+    <!-- Primary Controls Strip -->
+    <section class="control-bar" aria-label="Pipeline Controls">
+      <form id="run-form" class="control-form">
+        <div class="field field-tickers">
+          <label for="input-tickers">Tickers / Company Names</label>
+          <input id="input-tickers" type="text" autocomplete="off"
+                 placeholder="e.g. AAPL, RELIANCE.NS, TCS.NS, 0700.HK, 005930.KS, BTC-USD"
+                 value="RELIANCE.NS" required>
+        </div>
+
+        <div class="field">
+          <label for="input-interval">Interval</label>
+          <select id="input-interval">
+            <option value="1d" selected>1d (2y)</option>
+            <option value="1h">1h (60d)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="input-horizon">Horizon</label>
+          <select id="input-horizon">
+            <option value="1" selected>+1 bar</option>
+            <option value="3">+3 bars</option>
+            <option value="5">+5 bars</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="input-mode">Mode</label>
+          <select id="input-mode">
+            <option value="live" selected>live</option>
+            <option value="cached">cached</option>
+          </select>
+        </div>
+
+        <div class="toggles">
+          <label class="toggle-item" title="Run sequential CPU multilingual Hugging Face sentiment models">
+            <input id="chk-sentiment" type="checkbox" checked>
+            <span>Sentiment (HF)</span>
+          </label>
+          <label id="lbl-apify" class="toggle-item" title="Optional custom Apify Actor (reads local .env)">
+            <input id="chk-apify" type="checkbox">
+            <span>Apify Actor</span>
+          </label>
+          <label id="lbl-exa" class="toggle-item" title="Optional Exa.ai neural search (reads local .env)">
+            <input id="chk-exa" type="checkbox">
+            <span>Exa.ai</span>
+          </label>
+        </div>
+
+        <div class="control-actions">
+          <button id="run-btn" type="submit" class="btn btn-primary">Run Analysis</button>
+        </div>
+      </form>
+
+      <div class="preset-row">
+        <span class="preset-label">Presets:</span>
+        <div id="preset-chips" class="preset-chips"></div>
+        <span id="plugin-status-line" class="plugin-status"></span>
+      </div>
+
+      <!-- Inline real progress strip -->
+      <div id="progress-strip" class="progress-strip hidden">
+        <div class="progress-top">
+          <span id="progress-stage" class="mono">queued</span>
+          <span id="progress-msg" class="muted"></span>
+          <span id="progress-pct" class="mono">0%</span>
+        </div>
+        <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+      </div>
+
+      <div id="error-banner" class="error-banner hidden" role="alert"></div>
+    </section>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="tabs" role="tablist" aria-label="Terminal Views">
+      <button type="button" class="tab active" data-tab="overview" role="tab">Overview</button>
+      <button type="button" class="tab" data-tab="detail" role="tab">Ticker Detail</button>
+      <button type="button" class="tab" data-tab="diagnostics" role="tab">Diagnostics</button>
+      <button type="button" class="tab" data-tab="research" role="tab">Research</button>
+      <button type="button" class="tab" data-tab="history" role="tab">History &amp; Cache</button>
+      <div class="tabs-spacer"></div>
+      <div id="loaded-run-meta" class="loaded-run-meta mono"></div>
+    </nav>
+
+    <!-- TAB 1: OVERVIEW -->
+    <main id="view-overview" class="view active">
+      <div id="kpi-strip" class="kpi-strip"></div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Active Universe Filters</h2>
+          <div class="filter-controls">
+            <input id="filter-search" type="search" placeholder="Filter ticker or name...">
+            <select id="filter-exchange"><option value="">All Exchanges</option></select>
+            <select id="filter-position">
+              <option value="">All Stances</option>
+              <option value="Long">Long</option>
+              <option value="Short">Short</option>
+              <option value="Flat / No Trade">Flat / No Trade</option>
+            </select>
+          </div>
+        </div>
+        <p class="disclaimer-line">
+          Native currencies are never aggregated across exchanges. <code>1 - MAPE%</code> is reported as a price-scale sanity check only — true predictive skill is evaluated via <code>ΔRMSE% vs naive_persistence</code>, <code>ROC-AUC</code>, <code>Balanced Accuracy</code>, <code>Spearman IC</code>, and probability calibration under purged walk-forward CV.
+        </p>
+      </section>
+
+      <div id="leaderboards-container"></div>
+    </main>
+
+    <!-- TAB 2: TICKER DETAIL -->
+    <main id="view-detail" class="view">
+      <div id="detail-ticker-bar" class="ticker-bar"></div>
+      <div id="detail-content" class="detail-content"></div>
+    </main>
+
+    <!-- TAB 3: DIAGNOSTICS -->
+    <main id="view-diagnostics" class="view">
+      <div id="diagnostics-content"></div>
+    </main>
+
+    <!-- TAB 4: RESEARCH -->
+    <main id="view-research" class="view">
+      <div id="research-content"></div>
+    </main>
+
+    <!-- TAB 5: HISTORY & CACHE -->
+    <main id="view-history" class="view">
+      <div id="history-content"></div>
+    </main>
+
+    <footer class="footer">
+      Xestal Global Alpha · Research &amp; educational analytics only — not financial advice. Zero fabricated counts, fake accuracy claims, or hindsight sign flips.
+    </footer>
+  </div>
+
+  <!-- Execution Log Drawer -->
+  <aside id="log-drawer" class="log-drawer hidden" aria-label="Execution Log">
+    <div class="log-drawer-head">
+      <h3>Execution Log</h3>
+      <button id="close-log-btn" type="button" class="btn btn-ghost btn-sm">Close</button>
+    </div>
+    <div id="log-drawer-meta" class="log-drawer-meta mono">No active job.</div>
+    <div id="log-entries" class="log-entries mono"></div>
+  </aside>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

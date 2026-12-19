@@ -1,0 +1,97 @@
+{
+  "title": "Xestal Global Alpha Collector Input",
+  "description": "Configure tickers, free multi-market/social sources, KV dedup behavior, and optional proxy settings (default $0 direct connection).",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "tickers": {
+      "title": "Tickers",
+      "type": "array",
+      "description": "Yahoo Finance tickers to collect data for (e.g. AAPL, NVDA, RELIANCE.NS, 0700.HK, 005930.KS, BTC-USD).",
+      "editor": "stringList",
+      "default": ["AAPL", "NVDA", "0700.HK", "005930.KS", "BTC-USD"]
+    },
+    "enableStocktwits": {
+      "title": "Enable Stocktwits Public Streams (US & Crypto)",
+      "type": "boolean",
+      "description": "Fetch public Stocktwits symbol streams for US equities and crypto (native likes, follower counts, and user sentiment tags).",
+      "editor": "checkbox",
+      "default": true
+    },
+    "enableTelegram": {
+      "title": "Enable Telegram Public Channel Previews (t.me/s)",
+      "type": "boolean",
+      "description": "Parse public server-rendered Telegram channel previews (t.me/s/<channel>) with native view counts and UTC timestamps.",
+      "editor": "checkbox",
+      "default": true
+    },
+    "telegramChannels": {
+      "title": "Telegram Public Channels",
+      "type": "array",
+      "description": "List of public Telegram channel handles (without @) to scan and match against your requested tickers.",
+      "editor": "stringList",
+      "default": ["cointelegraph", "WatcherGuru"]
+    },
+    "enableNaverNews": {
+      "title": "Enable Naver Mobile Stock News (.KS/.KQ)",
+      "type": "boolean",
+      "description": "Fetch Korean financial news from Naver Mobile Stock News API for .KS and .KQ tickers (converts KST to UTC).",
+      "editor": "checkbox",
+      "default": true
+    },
+    "enableAastocks": {
+      "title": "Enable AAStocks EN/TC News (.HK)",
+      "type": "boolean",
+      "description": "Fetch English and Traditional Chinese stock news from AAStocks for .HK tickers (converts HKT to UTC).",
+      "editor": "checkbox",
+      "default": true
+    },
+    "enableHkexRss": {
+      "title": "Enable HKEXnews Regulatory RSS (.HK)",
+      "type": "boolean",
+      "description": "Fetch official HKEXnews regulatory announcements RSS and match disclosures to requested .HK tickers.",
+      "editor": "checkbox",
+      "default": true
+    },
+    "enableDaumProbe": {
+      "title": "Probe Daum Finance from Cloud IP (non-fatal)",
+      "type": "boolean",
+      "description": "Perform a non-fatal reachability check on Daum Finance from the Actor cloud IP when Korean tickers are requested.",
+      "editor": "checkbox",
+      "default": true
+    },
+    "maxItemsPerSource": {
+      "title": "Max Items Per Source Per Ticker",
+      "type": "integer",
+      "description": "Maximum number of recent items to parse from each source per ticker in a single run (1 to 50).",
+      "editor": "number",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 25
+    },
+    "resetDedupState": {
+      "title": "Reset Incremental KV Dedup State",
+      "type": "boolean",
+      "description": "When enabled, ignores previously stored seen_ids in the persistent KV store and emits all currently fetched items.",
+      "editor": "checkbox",
+      "default": false
+    },
+    "useProxy": {
+      "title": "Use Apify Proxy (false = $0 direct connection)",
+      "type": "boolean",
+      "description": "Keep disabled for $0 proxy cost. Enable only if a target site blocks default cloud egress.",
+      "editor": "checkbox",
+      "default": false
+    },
+    "proxyGroup": {
+      "title": "Proxy Group (only if useProxy=true)",
+      "type": "string",
+      "description": "Apify proxy group to use when useProxy is enabled. Keep NONE for direct egress or select DATACENTER.",
+      "editor": "select",
+      "enum": ["DATACENTER", "NONE"],
+      "enumTitles": ["Datacenter Proxy", "None (Direct)"],
+      "default": "NONE"
+    }
+  },
+  "required": ["tickers"]
+}
