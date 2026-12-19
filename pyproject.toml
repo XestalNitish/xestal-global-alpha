@@ -23,6 +23,7 @@ dependencies = [
     "protobuf>=5.28.0",
     "fastapi>=0.168.3",
     "uvicorn>=0.32.0",
+    "streamlit>=1.68.0",
 ]
 
 [project.optional-dependencies]

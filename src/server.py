@@ -25,12 +25,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src import __version__
+from src.branding import AUTHOR_LINKS, LIVE_PROJECTS, compute_verdict_and_move_range
 from src.config import CACHE_DIR, DATA_RUNS_DIR, PRESETS, REPORTS_RUNS_DIR, Settings, ensure_dirs
 from src.pipeline import run_pipeline
 from src.research_data import get_structured_research
 from src.utils import read_json, redact_secrets
 
 STATIC_DIR = Path(__file__).resolve().parent / "ui" / "static"
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 _SLUG_RE = re.compile(r"^[A-Za-z0-9_\-]{3,120}$")
 _ALLOWED_CSVS = {
     "next_bar_forecast": "next_bar_forecast.csv",
@@ -43,6 +45,8 @@ _ALLOWED_CSVS = {
 app = FastAPI(title="Xestal Global Alpha", version=__version__)
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+if ASSETS_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 
 # Thread-safe in-memory job registry (lightweight single-user local server)
 _JOBS_LOCK = threading.Lock()
@@ -234,6 +238,8 @@ def api_health() -> Dict[str, Any]:
         },
         "secret_status": settings.secret_status(),
         "cache": _cache_stats(),
+        "author_links": AUTHOR_LINKS,
+        "live_projects": LIVE_PROJECTS,
     }
 
 
@@ -284,7 +290,25 @@ def api_get_run(slug: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail="Run not found.")
 
     manifest = read_json(run_dir / "manifest.json")
-    summary = [_coerce_summary_row(r) for r in _read_csv_rows(run_dir / "ticker_summary.csv")]
+    summary = []
+    for raw_r in _read_csv_rows(run_dir / "ticker_summary.csv"):
+        r = _coerce_summary_row(raw_r)
+        vd = compute_verdict_and_move_range(
+            position=str(r.get("position", "Flat / No Trade")),
+            last_close=r.get("last_close"),
+            pred_close=r.get("pred_close"),
+            band_low=r.get("band_low"),
+            band_high=r.get("band_high"),
+            currency=str(r.get("currency", "")),
+        )
+        r["verdict"] = vd["verdict"]
+        r["model_tilt"] = vd["tilt"]
+        r["upside_ccy"] = vd["upside_ccy"]
+        r["upside_pct"] = vd["upside_pct"]
+        r["downside_ccy"] = vd["downside_ccy"]
+        r["downside_pct"] = vd["downside_pct"]
+        r["move_caveat"] = vd["caveat"]
+        summary.append(r)
     forecast = [_coerce_summary_row(r) for r in _read_csv_rows(run_dir / "next_bar_forecast.csv")]
     resolved = _read_csv_rows(run_dir / "resolved_assets.csv")
     oos_metrics = read_json(run_dir / "oos_metrics.json") if (run_dir / "oos_metrics.json").exists() else {}

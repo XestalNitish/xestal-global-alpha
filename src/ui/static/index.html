@@ -7,11 +7,22 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+  <!-- Ambient Animated Spatial Background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
   <div class="shell">
-    <!-- Top Institutional Header -->
+    <!-- Top Glass Header -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">XA</span>
+        <div class="logo-wrap">
+          <img src="/assets/logo.svg" alt="X-Estal Logo" class="brand-logo" width="40" height="40">
+          <span class="logo-pulse" aria-hidden="true"></span>
+        </div>
         <div>
           <h1 class="brand-title">Xestal Global Alpha</h1>
           <div class="brand-sub">Global Equity, ETF &amp; Crypto Sentiment + Leak-Free n+1 Forecasting Terminal</div>
@@ -19,7 +30,7 @@
       </div>
       <div class="topbar-meta">
         <span id="active-tier-badge" class="pill pill-muted">No Run Loaded</span>
-        <span id="runtime-pill" class="pill pill-neutral">CPU-only</span>
+        <span id="runtime-pill" class="pill pill-neutral"><span class="pill-live-dot" aria-hidden="true"></span>CPU-only</span>
         <button id="toggle-log-btn" type="button" class="btn btn-ghost">Execution Log <span id="log-count" class="count-tag">0</span></button>
       </div>
     </header>
@@ -105,6 +116,7 @@
       <button type="button" class="tab" data-tab="diagnostics" role="tab">Diagnostics</button>
       <button type="button" class="tab" data-tab="research" role="tab">Research</button>
       <button type="button" class="tab" data-tab="history" role="tab">History &amp; Cache</button>
+      <button type="button" class="tab" data-tab="projects" role="tab">Projects</button>
       <div class="tabs-spacer"></div>
       <div id="loaded-run-meta" class="loaded-run-meta mono"></div>
     </nav>
@@ -156,8 +168,14 @@
       <div id="history-content"></div>
     </main>
 
+    <!-- TAB 6: PORTFOLIO & LIVE PROJECTS -->
+    <main id="view-projects" class="view">
+      <div id="projects-content"></div>
+    </main>
+
     <footer class="footer">
-      Xestal Global Alpha · Research &amp; educational analytics only — not financial advice. Zero fabricated counts, fake accuracy claims, or hindsight sign flips.
+      <div id="footer-links" class="footer-links"></div>
+      <div>Xestal Global Alpha · Research &amp; educational analytics only — not financial advice. Zero fabricated counts, fake accuracy claims, or guaranteed returns.</div>
     </footer>
   </div>
 

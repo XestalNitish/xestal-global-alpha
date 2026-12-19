@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="X-Estal Logo">
+  <defs>
+    <linearGradient id="xestal-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#080d18"/>
+    </linearGradient>
+    <linearGradient id="xestal-stroke-main" x1="0.15" y1="0.1" x2="0.88" y2="0.92">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="55%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="xestal-stroke-cross" x1="0.12" y1="0.88" x2="0.86" y2="0.14">
+      <stop offset="0%" stop-color="#082f49" stop-opacity="0.7"/>
+      <stop offset="48%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="52" ry="52" fill="url(#xestal-bg)" stroke="#1e293b" stroke-width="4"/>
+  <!-- Back diagonal ribbon (bottom-left to top-right) -->
+  <polygon points="62,188 158,66 196,66 100,188" fill="url(#xestal-stroke-cross)"/>
+  <!-- Front diagonal ribbon (top-left to bottom-right) -->
+  <polygon points="62,66 102,66 196,188 156,188" fill="url(#xestal-stroke-main)"/>
+  <!-- Signature emerald node -->
+  <circle cx="198" cy="56" r="15" fill="#10b981"/>
+</svg>

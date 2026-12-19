@@ -1,0 +1,22 @@
+# Lean dependencies for Streamlit Community Cloud & default CPU Docker image.
+# Intentionally omits torch/transformers (~1.5 GB+ RAM/disk) so free-tier cloud
+# containers boot cleanly without OOM. Install optional CPU NLP locally with:
+#   uv sync --extra dev
+# or inside Docker with:
+#   docker build --build-arg INSTALL_TORCH=true ...
+
+streamlit>=1.41.0
+yfinance>=0.2.54
+feedparser>=6.0.11
+httpx>=0.27.2
+beautifulsoup4>=4.12.3
+pydantic>=2.9.2
+python-dotenv>=1.0.1
+pandas>=2.2.3
+numpy>=2.0.0
+scipy>=1.14.1
+scikit-learn>=1.5.2
+matplotlib>=3.9.2
+tzdata>=2024.2
+fastapi>=0.115.0
+uvicorn>=0.32.0

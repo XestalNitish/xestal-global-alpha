@@ -74,3 +74,38 @@ def test_api_health_research_and_traversal_guard():
     assert bad.status_code in (400, 404)
     bad2 = client.get("/api/runs/invalid!slug/report")
     assert bad2.status_code == 400
+
+
+def test_branding_verdict_logo_and_no_bare_profile_url():
+    import ast
+    from pathlib import Path
+    from src.branding import AUTHOR_LINKS, LIVE_PROJECTS, LOGO_PATH, compute_verdict_and_move_range
+
+    assert LOGO_PATH.exists() and "<svg" in LOGO_PATH.read_text(encoding="utf-8")
+    assert len(LIVE_PROJECTS) == 7
+    assert "Portfolio" in AUTHOR_LINKS
+    for p in LIVE_PROJECTS:
+        assert "share.streamlit.io/user/" not in p["url"]
+    for u in AUTHOR_LINKS.values():
+        assert "share.streamlit.io/user/" not in u
+
+    vd_wait = compute_verdict_and_move_range(
+        position="Flat / No Trade", last_close=100.0, pred_close=101.0, band_low=97.0, band_high=104.0, currency="USD"
+    )
+    assert vd_wait["verdict"] == "WAIT"
+    assert vd_wait["upside_pct"] == 4.0 and vd_wait["downside_pct"] == -3.0
+
+    vd_buy = compute_verdict_and_move_range(
+        position="Long", last_close=100.0, pred_close=102.0, band_low=99.0, band_high=105.0, currency="INR"
+    )
+    assert vd_buy["verdict"] == "BUY"
+
+    vd_sell = compute_verdict_and_move_range(
+        position="Short", last_close=100.0, pred_close=98.0, band_low=95.0, band_high=101.0, currency="HKD"
+    )
+    assert vd_sell["verdict"] == "SELL"
+
+    # Syntax check app.py cleanly
+    app_src = Path("app.py").read_text(encoding="utf-8")
+    ast.parse(app_src)
+

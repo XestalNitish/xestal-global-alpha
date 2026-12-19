@@ -17,6 +17,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from src.branding import AUTHOR_LINKS, LIVE_PROJECTS, compute_verdict_and_move_range, load_logo_svg
 from src.utils import sanitize_http_url
 
 
@@ -150,6 +151,15 @@ def generate_html_report(
 
     tier = esc(str(manifest.get("source_tier", "Free News-Only")))
     tier_cls = "badge-social" if tier == "Social+News" else "badge-free"
+    logo_svg = load_logo_svg()
+    auth_links_html = " · ".join(
+        f'<a href="{esc(u)}" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">{esc(k)}</a>'
+        for k, u in AUTHOR_LINKS.items()
+    )
+    projects_html = " · ".join(
+        f'<a href="{esc(p["url"])}" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">{esc(p["name"])}</a>'
+        for p in LIVE_PROJECTS
+    )
 
     # Build one sortable leaderboard per detected exchange (NEVER mixing native currencies!)
     tables_html: List[str] = []
@@ -157,14 +167,25 @@ def generate_html_report(
         table_id = f"tbl_{exch_idx}"
         trs = []
         for r in rows:
-            pos_cls = "pos-long" if r["position"] == "Long" else ("pos-short" if r["position"] == "Short" else "pos-flat")
+            vd = compute_verdict_and_move_range(
+                position=str(r.get("position", "Flat / No Trade")),
+                last_close=r.get("last_close"),
+                pred_close=r.get("pred_close"),
+                band_low=r.get("band_low"),
+                band_high=r.get("band_high"),
+                currency=str(r.get("currency", "")),
+            )
+            pos_cls = "pos-long" if vd["verdict"] == "BUY" else ("pos-short" if vd["verdict"] == "SELL" else "pos-flat")
             delta_cls = "good" if float(r["oos_delta_rmse_vs_naive_pct"]) < 0 else "bad"
             trs.append(
                 f"""<tr>
                     <td><strong>{esc(r['ticker'])}</strong><br><span class="muted">{esc(r['asset_name'][:32])}</span></td>
                     <td>{esc(r['currency'])}</td>
+                    <td><span class="badge {pos_cls}">{esc(vd['verdict'])}</span></td>
                     <td data-num="{r['last_close']}">{r['last_close']:,.2f}</td>
                     <td data-num="{r['pred_close']}">{r['pred_close']:,.2f}<br><span class="muted">[{r['band_low']:,.2f} – {r['band_high']:,.2f}]</span></td>
+                    <td data-num="{vd['upside_pct']}" class="good">+{vd['upside_pct']:.2f}%</td>
+                    <td data-num="{vd['downside_pct']}" class="bad">{vd['downside_pct']:.2f}%</td>
                     <td data-num="{r['pred_ret_pct']}">{r['pred_ret_pct']:+.2f}%</td>
                     <td data-num="{r['prob_up']}">{r['prob_up']:.1%}</td>
                     <td data-num="{r['oos_delta_rmse_vs_naive_pct']}" class="{delta_cls}">{r['oos_delta_rmse_vs_naive_pct']:+.2f}%</td>
@@ -174,7 +195,6 @@ def generate_html_report(
                     <td data-num="{r['oos_spearman_ic']}">{r['oos_spearman_ic']:+.3f}</td>
                     <td data-num="{r['oos_scale_sanity_1_minus_mape_pct']}">{r['oos_scale_sanity_1_minus_mape_pct']:.2f}%</td>
                     <td data-num="{r['sent_coverage_pct']}">{r['sent_coverage_pct']:.1f}%</td>
-                    <td><span class="badge {pos_cls}">{esc(r['position'])}</span></td>
                 </tr>"""
             )
         tables_html.append(
@@ -185,18 +205,20 @@ def generate_html_report(
                     <thead><tr>
                       <th onclick="sortTable('{table_id}',0,false)">Ticker</th>
                       <th onclick="sortTable('{table_id}',1,false)">CCY</th>
-                      <th onclick="sortTable('{table_id}',2,true)">Last</th>
-                      <th onclick="sortTable('{table_id}',3,true)">n+1 Forecast (±1×RMSE)</th>
-                      <th onclick="sortTable('{table_id}',4,true)">Pred Ret</th>
-                      <th onclick="sortTable('{table_id}',5,true)">P(Up)</th>
-                      <th onclick="sortTable('{table_id}',6,true)">ΔRMSE vs Naive</th>
-                      <th onclick="sortTable('{table_id}',7,true)">MAE (Native)</th>
-                      <th onclick="sortTable('{table_id}',8,true)">ROC-AUC</th>
-                      <th onclick="sortTable('{table_id}',9,true)">Bal Acc</th>
-                      <th onclick="sortTable('{table_id}',10,true)">Spearman IC</th>
-                      <th onclick="sortTable('{table_id}',11,true)">1-MAPE% (Sanity)</th>
-                      <th onclick="sortTable('{table_id}',12,true)">Sent Cov%</th>
-                      <th onclick="sortTable('{table_id}',13,false)">OOS-Gated Stance</th>
+                      <th onclick="sortTable('{table_id}',2,false)">Verdict</th>
+                      <th onclick="sortTable('{table_id}',3,true)">Last</th>
+                      <th onclick="sortTable('{table_id}',4,true)">n+1 Forecast (±1×RMSE)</th>
+                      <th onclick="sortTable('{table_id}',5,true)">Max Up (+1σ)</th>
+                      <th onclick="sortTable('{table_id}',6,true)">Max Dn (-1σ)</th>
+                      <th onclick="sortTable('{table_id}',7,true)">Pred Ret</th>
+                      <th onclick="sortTable('{table_id}',8,true)">P(Up)</th>
+                      <th onclick="sortTable('{table_id}',9,true)">ΔRMSE vs Naive</th>
+                      <th onclick="sortTable('{table_id}',10,true)">MAE (Native)</th>
+                      <th onclick="sortTable('{table_id}',11,true)">ROC-AUC</th>
+                      <th onclick="sortTable('{table_id}',12,true)">Bal Acc</th>
+                      <th onclick="sortTable('{table_id}',13,true)">Spearman IC</th>
+                      <th onclick="sortTable('{table_id}',14,true)">1-MAPE% (Sanity)</th>
+                      <th onclick="sortTable('{table_id}',15,true)">Sent Cov%</th>
                     </tr></thead>
                     <tbody>{''.join(trs)}</tbody>
                   </table>
@@ -344,9 +366,13 @@ def generate_html_report(
 <body>
 <div class="wrap">
   <header>
-    <div>
-      <h1>Xestal Global Alpha</h1>
-      <div class="muted">Run: <code>{esc(manifest['run_slug'])}</code> · Generated: {esc(manifest['generated_utc'])} · Interval: <code>{esc(manifest['interval'])}</code> · Horizon: <code>+{manifest['horizon']}b</code> · Mode: <code>{esc(manifest['mode'])}</code></div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div style="width:40px;height:40px;flex-shrink:0;">{logo_svg}</div>
+      <div>
+        <h1>Xestal Global Alpha</h1>
+        <div class="muted">Run: <code>{esc(manifest['run_slug'])}</code> · Generated: {esc(manifest['generated_utc'])} · Interval: <code>{esc(manifest['interval'])}</code> · Horizon: <code>+{manifest['horizon']}b</code> · Mode: <code>{esc(manifest['mode'])}</code></div>
+        <div class="muted" style="margin-top:2px;">{auth_links_html}</div>
+      </div>
     </div>
     <div>
       <span class="badge {tier_cls}">{tier}</span>
@@ -364,7 +390,8 @@ def generate_html_report(
   {''.join(detail_cards)}
 
   <footer class="muted" style="text-align:center;margin-top:20px;">
-    Xestal Global Alpha v0.1.0 · Research &amp; educational analytics only — not financial advice. No fabricated counts or simulated profits.
+    <div><strong>Live AI Projects by X-Estal Nitish:</strong> {projects_html}</div>
+    <div style="margin-top:6px;">Xestal Global Alpha v0.1.0 · Research &amp; educational analytics only — not financial advice. No fabricated counts, fake accuracy claims, or guaranteed returns.</div>
   </footer>
 </div>
 <script>

@@ -1,0 +1,27 @@
+services:
+  xestal-global-alpha:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_TORCH: "false"
+    image: xestalnitish/xestal-global-alpha:latest
+    container_name: xestal-global-alpha
+    ports:
+      - "8501:8501"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8501"
+      HF_HUB_DISABLE_XET: "1"
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      start_period: 25s
+      retries: 3

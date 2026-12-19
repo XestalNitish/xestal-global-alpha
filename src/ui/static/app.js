@@ -170,6 +170,45 @@
     parts.push(`Apify: ${p.apify_configured ? `ready (${p.apify_actor_id}, proxy=${p.apify_proxy_group})` : (p.apify_token_set ? "token set / no actor id" : "unset")}`);
     parts.push(`Exa: ${p.exa_configured ? "ready" : "unset"}`);
     el("plugin-status-line").textContent = parts.join(" · ");
+
+    renderProjectsAndLinks();
+  }
+
+  function renderProjectsAndLinks() {
+    const h = state.health || {};
+    const links = h.author_links || {};
+    const projs = h.live_projects || [];
+
+    const fl = el("footer-links");
+    if (fl) {
+      fl.innerHTML = Object.entries(links)
+        .map(([lbl, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener noreferrer">${esc(lbl)}</a>`)
+        .join("");
+    }
+
+    const pc = el("projects-content");
+    if (pc) {
+      const authBtns = Object.entries(links)
+        .map(([lbl, u]) => `<a class="btn btn-ghost btn-sm" href="${esc(safeUrl(u))}" target="_blank" rel="noopener noreferrer">${esc(lbl)} ↗</a>`)
+        .join(" ");
+      const cards = projs
+        .map((p) => `
+          <div class="project-card">
+            <div class="project-card-title"><a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a></div>
+            <div class="project-card-desc">${esc(p.description)}</div>
+          </div>`)
+        .join("");
+      pc.innerHTML = `
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Author &amp; Portfolio — X-Estal Nitish</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">${authBtns}</div>
+          </div>
+          <h3>Live AI Projects</h3>
+          <div class="project-grid">${cards}</div>
+        </section>
+      `;
+    }
   }
 
   function showError(msg) {
@@ -332,18 +371,17 @@
     const cols = [
       { key: "ticker", label: "Ticker", num: false },
       { key: "currency", label: "CCY", num: false },
+      { key: "verdict", label: "Verdict", num: false },
       { key: "last_close", label: "Last", num: true },
       { key: "pred_close", label: "Forecast (±1σ)", num: true },
-      { key: "pred_ret_pct", label: "Ret", num: true },
-      { key: "prob_up", label: "P(Up)", num: true },
+      { key: "upside_pct", label: "Up(+1σ)", num: true },
+      { key: "downside_pct", label: "Dn(-1σ)", num: true },
       { key: "oos_delta_rmse_vs_naive_pct", label: "ΔRMSE", num: true },
       { key: "oos_mae_native", label: "MAE", num: true },
       { key: "oos_roc_auc", label: "AUC", num: true },
-      { key: "oos_balanced_acc", label: "BalAcc", num: true },
       { key: "oos_spearman_ic", label: "IC", num: true },
       { key: "oos_scale_sanity_1_minus_mape_pct", label: "1-MAPE*", num: true },
       { key: "sent_coverage_pct", label: "Sent%", num: true },
-      { key: "position", label: "Stance", num: false },
     ];
 
     container.innerHTML = Object.entries(byExch).map(([exLabel, rows], exIdx) => {
@@ -369,6 +407,8 @@
       const trs = sorted.map((r) => {
         const delta = Number(r.oos_delta_rmse_vs_naive_pct);
         const deltaCls = !Number.isNaN(delta) && delta < 0 ? "val-pos" : "val-neg";
+        const vWord = r.verdict || (r.position === "Long" ? "BUY" : (r.position === "Short" ? "SELL" : "WAIT"));
+        const vCls = vWord === "BUY" ? "pill-long" : (vWord === "SELL" ? "pill-short" : "pill-flat");
         return `
           <tr class="clickable" data-open-ticker="${esc(r.ticker)}">
             <td>
@@ -376,18 +416,17 @@
               <div class="ticker-cell-name" title="${esc(r.asset_name)}">${esc(r.asset_name)}</div>
             </td>
             <td class="mono">${esc(r.currency)}</td>
+            <td><span class="pill ${vCls}">${esc(vWord)}</span></td>
             <td class="num">${fmtNum(r.last_close, 2)}</td>
             <td class="num">${fmtNum(r.pred_close, 2)}<div class="sub-range">[${fmtNum(r.band_low, 2)}–${fmtNum(r.band_high, 2)}]</div></td>
-            <td class="num">${fmtPct(r.pred_ret_pct, 2)}</td>
-            <td class="num">${r.prob_up !== null && r.prob_up !== undefined ? `${(Number(r.prob_up) * 100).toFixed(1)}%` : "—"}</td>
+            <td class="num val-pos">${r.upside_pct != null ? `+${Number(r.upside_pct).toFixed(2)}%` : "—"}</td>
+            <td class="num val-neg">${r.downside_pct != null ? `${Number(r.downside_pct).toFixed(2)}%` : "—"}</td>
             <td class="num ${deltaCls}">${fmtPct(r.oos_delta_rmse_vs_naive_pct, 3)}</td>
             <td class="num">${fmtCcy(r.oos_mae_native, r.currency, 2)}</td>
             <td class="num">${fmtNum(r.oos_roc_auc, 3)}</td>
-            <td class="num">${fmtNum(r.oos_balanced_acc, 3)}</td>
             <td class="num">${r.oos_spearman_ic !== null ? `${Number(r.oos_spearman_ic) >= 0 ? "+" : ""}${Number(r.oos_spearman_ic).toFixed(3)}` : "—"}</td>
             <td class="num">${r.oos_scale_sanity_1_minus_mape_pct !== null ? `${Number(r.oos_scale_sanity_1_minus_mape_pct).toFixed(2)}%` : "—"}</td>
             <td class="num">${r.sent_coverage_pct !== null ? `${Number(r.sent_coverage_pct).toFixed(1)}%` : "—"}</td>
-            <td><span class="pill ${posPillClass(r.position)}">${esc(r.position)}</span></td>
           </tr>
         `;
       }).join("");
@@ -490,24 +529,24 @@
     const fLo = Number(row.band_low);
     const fHi = Number(row.band_high);
     const fcstSvg = (!Number.isNaN(fClose)) ? `
-      <line x1="${fx.toFixed(1)}" x2="${fx.toFixed(1)}" y1="${yOf(fHi).toFixed(1)}" y2="${yOf(fLo).toFixed(1)}" stroke="#6aa9f7" stroke-width="3" opacity="0.65"/>
-      <line x1="${(fx - 5).toFixed(1)}" x2="${(fx + 5).toFixed(1)}" y1="${yOf(fHi).toFixed(1)}" y2="${yOf(fHi).toFixed(1)}" stroke="#6aa9f7" stroke-width="1.5"/>
-      <line x1="${(fx - 5).toFixed(1)}" x2="${(fx + 5).toFixed(1)}" y1="${yOf(fLo).toFixed(1)}" y2="${yOf(fLo).toFixed(1)}" stroke="#6aa9f7" stroke-width="1.5"/>
-      <circle cx="${fx.toFixed(1)}" cy="${yOf(fClose).toFixed(1)}" r="4" fill="#e6edf3" stroke="#3b82f6" stroke-width="2"/>
+      <line x1="${fx.toFixed(1)}" x2="${fx.toFixed(1)}" y1="${yOf(fHi).toFixed(1)}" y2="${yOf(fLo).toFixed(1)}" stroke="#34d399" stroke-width="3.2" opacity="0.8"/>
+      <line x1="${(fx - 5).toFixed(1)}" x2="${(fx + 5).toFixed(1)}" y1="${yOf(fHi).toFixed(1)}" y2="${yOf(fHi).toFixed(1)}" stroke="#34d399" stroke-width="1.8"/>
+      <line x1="${(fx - 5).toFixed(1)}" x2="${(fx + 5).toFixed(1)}" y1="${yOf(fLo).toFixed(1)}" y2="${yOf(fLo).toFixed(1)}" stroke="#34d399" stroke-width="1.8"/>
+      <circle cx="${fx.toFixed(1)}" cy="${yOf(fClose).toFixed(1)}" r="4.8" fill="#10b981" stroke="#f8fafc" stroke-width="2"/>
     ` : "";
 
     return `
       <div class="chart-legend">
-        <span><span class="legend-dot" style="background:#3b82f6"></span>Close (${esc(row.currency)})</span>
-        <span><span class="legend-dot" style="background:#d29922"></span>OOS Pred (${esc(row.best_reg_model)})</span>
-        <span><span class="legend-dot" style="background:#6aa9f7"></span>n+1 Forecast (±1×RMSE)</span>
-        <span><span class="legend-dot" style="background:#d94141"></span>R1</span>
-        <span><span class="legend-dot" style="background:#2ea043"></span>S1</span>
+        <span><span class="legend-dot" style="background:#38bdf8"></span>Close (${esc(row.currency)})</span>
+        <span><span class="legend-dot" style="background:#fbbf24"></span>OOS Pred (${esc(row.best_reg_model)})</span>
+        <span><span class="legend-dot" style="background:#10b981"></span>n+1 Forecast (±1×RMSE)</span>
+        <span><span class="legend-dot" style="background:#f87171"></span>R1</span>
+        <span><span class="legend-dot" style="background:#34d399"></span>S1</span>
       </div>
       <svg viewBox="0 0 ${W} ${H}" data-chart="price">
         ${grid}${pivLines}${xTicks}
-        <path d="${closePath}" fill="none" stroke="#3b82f6" stroke-width="1.8"/>
-        ${oosPath ? `<path d="${oosPath}" fill="none" stroke="#d29922" stroke-width="1.25" stroke-dasharray="4 3" opacity="0.9"/>` : ""}
+        <path data-anim="line" d="${closePath}" fill="none" stroke="#38bdf8" stroke-width="2.1"/>
+        ${oosPath ? `<path data-anim="line" d="${oosPath}" fill="none" stroke="#fbbf24" stroke-width="1.35" stroke-dasharray="4 3" opacity="0.9"/>` : ""}
         ${fcstSvg}
       </svg>
     `;
@@ -539,7 +578,7 @@
       const h = Math.max(2, Math.abs(yOf(v) - zeroY));
       const good = isLowerBetter ? v < zeroLine : v > zeroLine + 0.02;
       const color = good ? "#2ea043" : (isLowerBetter ? "#d94141" : "#657283");
-      svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${color}" opacity="0.85" rx="2"/>`;
+      svg += `<rect data-anim="bar" x="${(cx - barW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${color}" opacity="0.88" rx="6"/>`;
       svg += `<text x="${cx.toFixed(1)}" y="${(v >= zeroLine ? yTop - 4 : yTop + h + 11).toFixed(1)}" fill="#e6edf3" font-size="9.5" font-family="monospace" text-anchor="middle">${v.toFixed(unit === "%" ? 2 : 3)}${unit}</text>`;
       svg += `<text x="${cx.toFixed(1)}" y="${H - 18}" fill="#9aa6b5" font-size="9.5" font-family="monospace" text-anchor="middle">${esc(String(d.ticker).slice(0, 14))}</text>`;
     });
@@ -698,7 +737,47 @@
       { cls: "is-sup", label: "Support S2", val: pivots.S2 },
     ];
 
+    const vWord = row.verdict || (row.position === "Long" ? "BUY" : (row.position === "Short" ? "SELL" : "WAIT"));
+    const vCls = vWord === "BUY" ? "pill-long" : (vWord === "SELL" ? "pill-short" : "pill-flat");
+    const rLow = Number(row.band_low ?? row.last_close);
+    const rHigh = Number(row.band_high ?? row.last_close);
+    const rSpan = Math.max(rHigh - rLow, 1e-6);
+    const lastPos = Math.max(2, Math.min(98, ((Number(row.last_close) - rLow) / rSpan) * 100));
+    const predPos = Math.max(2, Math.min(98, ((Number(row.pred_close) - rLow) / rSpan) * 100));
     box.innerHTML = `
+      <div class="verdict-strip">
+        <div>
+          <div class="kpi-label">One-Word Verdict</div>
+          <span class="verdict-word ${vCls}">${esc(vWord)}</span>
+        </div>
+        <div>
+          <div class="kpi-label">Expected Move (Point)</div>
+          <div class="kpi-val" style="font-size:17px;">${fmtPct(row.pred_ret_pct, 2)}</div>
+          <div class="kpi-sub">${esc(row.model_tilt || "Neutral")} · ${esc(row.position)}</div>
+        </div>
+        <div>
+          <div class="kpi-label">Kitna Badhega (+1σ OOS)</div>
+          <div class="kpi-val val-pos" style="font-size:17px;">+${fmtNum(row.upside_ccy, 2)} ${esc(row.currency)}</div>
+          <div class="kpi-sub">+${fmtNum(row.upside_pct, 2)}% (uncertainty band)</div>
+        </div>
+        <div>
+          <div class="kpi-label">Kitna Girega (−1σ OOS)</div>
+          <div class="kpi-val val-neg" style="font-size:17px;">${fmtNum(row.downside_ccy, 2)} ${esc(row.currency)}</div>
+          <div class="kpi-sub">${fmtNum(row.downside_pct, 2)}% (uncertainty band)</div>
+        </div>
+        <div class="range-visual">
+          <div class="range-visual-labels">
+            <span>−1σ Low: ${fmtNum(rLow, 2)}</span>
+            <span>Last: ${fmtNum(row.last_close, 2)} (white) · Forecast: ${fmtNum(row.pred_close, 2)} (emerald)</span>
+            <span>+1σ High: ${fmtNum(rHigh, 2)}</span>
+          </div>
+          <div class="range-track">
+            <div class="range-marker" style="left:${lastPos.toFixed(1)}%;" title="Last Close"></div>
+            <div class="range-marker range-marker-pred" style="left:${predPos.toFixed(1)}%;" title="n+1 Forecast"></div>
+          </div>
+        </div>
+      </div>
+
       <section class="panel">
         <div class="panel-head">
           <div>

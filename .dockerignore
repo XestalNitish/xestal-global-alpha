@@ -1,0 +1,37 @@
+# Secrets — NEVER bake into Docker image
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+secrets/
+
+# VCS & IDE
+.git
+.gitignore
+.vscode
+.idea
+
+# Local virtualenvs & Python artifacts
+.venv
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Tests & stray caches / oversized local model weights
+tests
+apify_actor
+hub
+.hf_cache
+.agent_harnesses.json
+data/cache/*
+data/runs/*
+reports/runs/*
+*.tmp
+*.parquet
+*.sqlite
+*.db
