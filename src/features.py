@@ -280,7 +280,7 @@ def build_feature_frame(
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Build leak-free scale-free feature frame + isolated after-hours snapshot."""
     df = ohlcv.copy().sort_index()
-    if df.empty or len(df) < 35:
+    if df.empty or len(df) < max(35, int(horizon) + 20):
         return pd.DataFrame(), pd.DataFrame()
 
     df["decision_time_utc"] = compute_bar_decision_times(

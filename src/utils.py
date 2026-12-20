@@ -265,17 +265,10 @@ def sanitize_http_url(raw: Optional[str]) -> Optional[str]:
 
 
 def redact_secrets(text: str, secrets: tuple[Optional[str], ...] = ()) -> str:
-    """Scrub known secret tokens and common API key patterns from logs/errors."""
-    if not text:
-        return ""
-    out = str(text)
-    for sec in secrets:
-        if sec and len(sec) >= 6:
-            out = out.replace(sec, "[REDACTED]")
-    out = re.sub(r"apify_api_[A-Za-z0-9]{8,}", "[REDACTED_APIFY_TOKEN]", out)
-    out = re.sub(r"gh[pousr]_[A-Za-z0-9]{12,}", "[REDACTED_GH_TOKEN]", out)
-    out = re.sub(r"Bearer\s+[A-Za-z0-9._\-]{16,}", "Bearer [REDACTED]", out, flags=re.IGNORECASE)
-    return out
+    """Delegate secret redaction to centralized `src.secrets_helper.redact_sensitive_text`."""
+    from src.secrets_helper import redact_sensitive_text
+
+    return redact_sensitive_text(text, extra_secrets=secrets)
 
 
 def safe_mask_secret(value: Optional[str]) -> str:

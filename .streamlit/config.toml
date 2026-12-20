@@ -6,13 +6,16 @@ maxUploadSize = 25
 maxMessageSize = 50
 port = 8501
 
+[client]
+toolbarMode = "minimal"
+
 [browser]
 gatherUsageStats = false
 
 [theme]
 base = "dark"
-primaryColor = "#3b82f6"
-backgroundColor = "#0a0e14"
-secondaryBackgroundColor = "#10151d"
-textColor = "#e6edf3"
+primaryColor = "#0ea5e9"
+backgroundColor = "#070b14"
+secondaryBackgroundColor = "#0e1526"
+textColor = "#eef4fb"
 font = "sans serif"

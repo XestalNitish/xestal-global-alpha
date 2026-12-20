@@ -16,11 +16,12 @@ from src.features import build_feature_frame
 from src.ingestion.news_free import collect_free_news
 from src.ingestion.prices import fetch_ohlcv
 from src.ingestion.social_optional import collect_optional_sources, determine_source_tier
-from src.model import run_walk_forward_modeling
+from src.model import run_walk_forward_modeling, validate_horizon
 from src.report import generate_html_report
 from src.resolver import resolve_many, resolve_symbol
+from src.secrets_helper import install_log_redaction_filter, redact_sensitive_text
 from src.sentiment import score_items
-from src.utils import make_run_slug, redact_secrets, sanitize_http_url, write_json
+from src.utils import make_run_slug, sanitize_http_url, write_json
 from src.validator import validate_and_deduplicate_items
 
 logger = logging.getLogger(__name__)
@@ -128,17 +129,22 @@ def run_pipeline(
     skip_sentiment: bool = False,
     use_apify: bool = False,
     use_exa: bool = False,
+    settings: Optional[Settings] = None,
     progress_cb: Optional[ProgressCB] = None,
     log_cb: Optional[LogCB] = None,
 ) -> Dict:
     """Execute complete leak-free global research, modeling, and reporting run."""
     ensure_dirs()
-    settings = Settings.from_env()
-    secret_tuple = (settings.apify_token, settings.exa_api_key)
+    horizon = validate_horizon(horizon)
+    horizon_unit = "d" if interval == "1d" else "h"
+    horizon_label = f"+{horizon}{horizon_unit}"
+    cfg = settings if settings is not None else Settings.from_env()
+    secret_tuple = (cfg.apify_token, cfg.exa_api_key)
+    install_log_redaction_filter(secret_tuple)
     offline = mode == "cached"
 
     def _emit_stage(stage: str, pct: int, msg: str) -> None:
-        safe_msg = redact_secrets(msg, secret_tuple)
+        safe_msg = redact_sensitive_text(msg, secret_tuple)
         logger.info(safe_msg)
         if progress_cb:
             progress_cb(stage, pct, safe_msg)
@@ -146,7 +152,7 @@ def run_pipeline(
             log_cb("INFO", f"[{stage}] {safe_msg}")
 
     def _emit_warn(msg: str) -> None:
-        safe_msg = redact_secrets(msg, secret_tuple)
+        safe_msg = redact_sensitive_text(msg, secret_tuple)
         logger.warning(safe_msg)
         if log_cb:
             log_cb("WARN", safe_msg)
@@ -192,13 +198,13 @@ def run_pipeline(
     # Free zero-key news & filings
     _emit_stage("news_free", 36, f"Collecting free news & filings for {len(active_assets)} asset(s)...")
     free_items, free_source_counts = collect_free_news(
-        active_assets, mode=mode, sec_user_agent=settings.sec_user_agent
+        active_assets, mode=mode, sec_user_agent=cfg.sec_user_agent
     )
 
     # Optional plug-ins (Apify / Exa) — obey mode='cached' (0 network / 0 credits)
     _emit_stage("optional", 48, "Running optional social/news plug-ins...")
     opt_items, opt_status = collect_optional_sources(
-        active_assets, settings, mode=mode, use_apify=use_apify, use_exa=use_exa
+        active_assets, cfg, mode=mode, use_apify=use_apify, use_exa=use_exa
     )
 
     _emit_stage("validate", 56, "Validating schema, UTC normalization (+24h shift), spam & dedup...")
@@ -257,6 +263,8 @@ def run_pipeline(
 
         oos_metrics_all[tk] = {
             "status": mr["status"],
+            "status_message": mr.get("status_message", ""),
+            "horizon": horizon,
             "n_trainable": mr["n_trainable"],
             "n_oos": mr.get("n_oos", 0),
             "sent_coverage_pct": mr["sent_coverage_pct"],
@@ -264,6 +272,8 @@ def run_pipeline(
             "regression_metrics": mr["regression_metrics"],
             "classification_metrics": mr["classification_metrics"],
         }
+        if mr["status"] != "ok":
+            _emit_warn(f"{tk}: {mr.get('status_message') or mr['status']}")
 
         forecast_row = {
             "ticker": tk,
@@ -271,7 +281,10 @@ def run_pipeline(
             "exchange_label": asset.exchange_label,
             "currency": asset.currency,
             "horizon_bars": horizon,
+            "horizon_label": horizon_label,
             "interval": interval,
+            "model_status": mr["status"],
+            "status_message": mr.get("status_message", ""),
             "last_bar_utc": nf.get("last_bar_utc", str(ohlcv.index[-1])),
             "last_close": nf["last_close"],
             "pred_close": nf["pred_close"],
@@ -364,6 +377,8 @@ def run_pipeline(
         "mode": mode,
         "interval": interval,
         "horizon": horizon,
+        "horizon_unit": horizon_unit,
+        "horizon_label": horizon_label,
         "skip_sentiment": skip_sentiment,
         "source_tier": source_tier,
         "tickers_resolved": [a.ticker for a in active_assets],
@@ -371,7 +386,7 @@ def run_pipeline(
         "optional_plugins": opt_status,
         "validation_stats": val_stats,
         "sentiment_models": model_status,
-        "secret_status": settings.secret_status(),
+        "secret_status": cfg.secret_status(),
         "price_audits": price_audits,
         "data_dir": str(data_out),
         "report_path": str(rep_out / "report.html"),

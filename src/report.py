@@ -28,6 +28,10 @@ def _fig_to_b64(fig: plt.Figure) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def _horizon_label(interval: str, horizon: int) -> str:
+    return f"+{int(horizon)}{'d' if str(interval) == '1d' else 'h'}"
+
+
 def _render_ticker_chart(
     ticker: str,
     currency: str,
@@ -35,7 +39,11 @@ def _render_ticker_chart(
     feat_df: pd.DataFrame,
     model_result: Dict,
     analytics: Dict,
+    *,
+    interval: str = "1d",
+    horizon: int = 1,
 ) -> str:
+    h_lbl = _horizon_label(interval, horizon)
     tail = ohlcv.tail(90)
     fig, (ax1, ax2) = plt.subplots(
         2, 1, figsize=(8.2, 4.4), gridspec_kw={"height_ratios": [3.0, 1.15]}, sharex=True
@@ -66,14 +74,14 @@ def _render_ticker_chart(
                 label=f"OOS {model_result['next_forecast']['best_reg_model']}",
             )
 
-    # Next bar forecast marker & ±1×OOS RMSE band
+    # Horizon forecast marker & ±1×OOS RMSE band
     nf = model_result["next_forecast"]
-    if len(tail.index) >= 2:
-        step = tail.index[-1] - tail.index[-2]
+    if interval == "1d":
+        next_ts = tail.index[-1] + pd.tseries.offsets.BDay(max(1, int(horizon)))
     else:
-        step = pd.Timedelta(days=1)
-    next_ts = tail.index[-1] + step
-    ax1.scatter([next_ts], [nf["pred_close"]], color="#22c55e", s=45, zorder=5, label="n+1 forecast")
+        step = (tail.index[-1] - tail.index[-2]) if len(tail.index) >= 2 else pd.Timedelta(hours=1)
+        next_ts = tail.index[-1] + step * max(1, int(horizon))
+    ax1.scatter([next_ts], [nf["pred_close"]], color="#22c55e", s=45, zorder=5, label=f"n{h_lbl} forecast")
     ax1.vlines(next_ts, nf["band_low"], nf["band_high"], color="#22c55e", linewidth=2.0, alpha=0.65)
 
     piv = analytics["pivots"]
@@ -81,7 +89,7 @@ def _render_ticker_chart(
     ax1.axhline(piv["S1"], color="#10b981", linestyle=":", linewidth=0.9, alpha=0.7, label=f"S1 {piv['S1']:.2f}")
 
     ax1.set_title(
-        f"{ticker}  |  Last: {nf['last_close']:.2f} {currency}  |  n+1: {nf['pred_close']:.2f} ({nf['pred_ret_pct']:+.2f}%)  |  {analytics['position']}",
+        f"{ticker}  |  Last: {nf['last_close']:.2f} {currency}  |  n{h_lbl}: {nf['pred_close']:.2f} ({nf['pred_ret_pct']:+.2f}%)  |  {analytics['position']}",
         color="#f8fafc",
         fontsize=10,
         pad=8,
@@ -149,6 +157,9 @@ def generate_html_report(
     skill_b64 = _render_skill_chart(summary_rows)
     esc = html.escape
 
+    run_interval = str(manifest.get("interval", "1d"))
+    run_horizon = int(manifest.get("horizon", 1))
+    run_hlbl = manifest.get("horizon_label") or _horizon_label(run_interval, run_horizon)
     tier = esc(str(manifest.get("source_tier", "Free News-Only")))
     tier_cls = "badge-social" if tier == "Social+News" else "badge-free"
     logo_svg = load_logo_svg()
@@ -207,7 +218,7 @@ def generate_html_report(
                       <th onclick="sortTable('{table_id}',1,false)">CCY</th>
                       <th onclick="sortTable('{table_id}',2,false)">Verdict</th>
                       <th onclick="sortTable('{table_id}',3,true)">Last</th>
-                      <th onclick="sortTable('{table_id}',4,true)">n+1 Forecast (±1×RMSE)</th>
+                      <th onclick="sortTable('{table_id}',4,true)">n{esc(run_hlbl)} Forecast (±1×RMSE)</th>
                       <th onclick="sortTable('{table_id}',5,true)">Max Up (+1σ)</th>
                       <th onclick="sortTable('{table_id}',6,true)">Max Dn (-1σ)</th>
                       <th onclick="sortTable('{table_id}',7,true)">Pred Ret</th>
@@ -233,7 +244,9 @@ def generate_html_report(
         b = bundle_by_ticker[tk]
         an = b["analytics"]
         mr = b["model"]
-        chart_b64 = _render_ticker_chart(tk, row["currency"], b["ohlcv"], b["feat_df"], mr, an)
+        chart_b64 = _render_ticker_chart(
+            tk, row["currency"], b["ohlcv"], b["feat_df"], mr, an, interval=run_interval, horizon=run_horizon
+        )
 
         def _cat_list(items: List[Dict], empty_msg: str) -> str:
             if not items:
@@ -351,6 +364,19 @@ def generate_html_report(
   .bad {{ color:var(--bad); font-weight:600; }}
   .grid-2 {{ display:grid; grid-template-columns:1.25fr 1fr; gap:16px; align-items:start; }}
   @media (max-width:960px) {{ .grid-2 {{ grid-template-columns:1fr; }} }}
+  @media (max-width:640px) {{
+    body {{ padding:12px; font-size:13.5px; }}
+    header {{ flex-direction:column; align-items:stretch; gap:10px; }}
+    h1 {{ font-size:19px; }}
+    h2 {{ font-size:15px; }}
+    .card {{ padding:13px 13px; border-radius:10px; }}
+    .table-wrap {{ -webkit-overflow-scrolling:touch; }}
+    table {{ font-size:13px; }}
+    th, td {{ padding:8px 8px; }}
+    .kv-grid {{ grid-template-columns:1fr; }}
+    .kv-grid div {{ font-size:13px; padding:9px 11px; }}
+    .cat-list {{ font-size:13px; }}
+  }}
   .chart {{ width:100%; border-radius:8px; border:1px solid var(--line); background:#0f172a; }}
   .kv-grid {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }}
   .kv-grid div {{ background:#111827; border:1px solid var(--line); border-radius:8px; padding:7px 10px; display:flex; flex-direction:column; gap:2px; font-size:12px; }}
@@ -370,7 +396,7 @@ def generate_html_report(
       <div style="width:40px;height:40px;flex-shrink:0;">{logo_svg}</div>
       <div>
         <h1>Xestal Global Alpha</h1>
-        <div class="muted">Run: <code>{esc(manifest['run_slug'])}</code> · Generated: {esc(manifest['generated_utc'])} · Interval: <code>{esc(manifest['interval'])}</code> · Horizon: <code>+{manifest['horizon']}b</code> · Mode: <code>{esc(manifest['mode'])}</code></div>
+        <div class="muted">Run: <code>{esc(manifest['run_slug'])}</code> · Generated: {esc(manifest['generated_utc'])} · Interval: <code>{esc(manifest['interval'])}</code> · Horizon: <code>{esc(run_hlbl)}</code> · Mode: <code>{esc(manifest['mode'])}</code></div>
         <div class="muted" style="margin-top:2px;">{auth_links_html}</div>
       </div>
     </div>

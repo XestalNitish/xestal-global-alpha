@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
+
+from src.secrets_helper import get_secret, mask_secret_status
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -363,39 +365,48 @@ class Settings:
     hf_home: Optional[str] = None
 
     @classmethod
-    def from_env(cls, env_path: Optional[Path] = None) -> "Settings":
+    def from_env(
+        cls,
+        env_path: Optional[Path] = None,
+        *,
+        overrides: Optional[Dict[str, Optional[str]]] = None,
+    ) -> "Settings":
+        """Load runtime settings using `os.environ` (via optional `.env`) -> `st.secrets` -> defaults.
+
+        `overrides` supports strictly ephemeral in-memory BYOK credentials without
+        mutating `os.environ` or writing secrets to disk.
+        """
         target = env_path or (PROJECT_ROOT / ".env")
         if target.exists():
             load_dotenv(target, override=False)
         else:
             load_dotenv(override=False)
 
-        hf_home = (os.getenv("HF_HOME") or "").strip() or None
+        ov = overrides or {}
+
+        def _val(key: str, default: str = "") -> str:
+            if key in ov and ov[key] is not None and str(ov[key]).strip():
+                return str(ov[key]).strip()
+            return get_secret(key, default=default).strip()
+
+        hf_home = _val("HF_HOME") or None
         if hf_home:
             os.environ["HF_HOME"] = hf_home
 
         return cls(
-            apify_token=(os.getenv("APIFY_TOKEN") or "").strip() or None,
-            apify_actor_id=(os.getenv("APIFY_ACTOR_ID") or "").strip() or None,
-            apify_proxy_group=(os.getenv("APIFY_PROXY_GROUP") or "NONE").strip().upper() or "NONE",
-            apify_fallback_actor_id=(
-                (os.getenv("APIFY_FALLBACK_ACTOR_ID") or "apify/cheerio-scraper").strip()
-                or "apify/cheerio-scraper"
-            ),
-            exa_api_key=(os.getenv("EXA_API_KEY") or "").strip() or None,
-            sec_user_agent=(os.getenv("SEC_USER_AGENT") or DEFAULT_SEC_USER_AGENT).strip()
-            or DEFAULT_SEC_USER_AGENT,
+            apify_token=_val("APIFY_TOKEN") or None,
+            apify_actor_id=_val("APIFY_ACTOR_ID") or None,
+            apify_proxy_group=(_val("APIFY_PROXY_GROUP", "NONE").upper() or "NONE"),
+            apify_fallback_actor_id=_val("APIFY_FALLBACK_ACTOR_ID", "apify/cheerio-scraper")
+            or "apify/cheerio-scraper",
+            exa_api_key=_val("EXA_API_KEY") or None,
+            sec_user_agent=_val("SEC_USER_AGENT", DEFAULT_SEC_USER_AGENT) or DEFAULT_SEC_USER_AGENT,
             hf_home=hf_home,
         )
 
-    def secret_status(self) -> Dict[str, str]:
-        """Safe diagnostic status — NEVER exposes token values."""
-        return {
-            "APIFY_TOKEN": "configured" if self.apify_token else "unset",
-            "APIFY_ACTOR_ID": self.apify_actor_id or "unset",
-            "APIFY_PROXY_GROUP": self.apify_proxy_group,
-            "EXA_API_KEY": "configured" if self.exa_api_key else "unset",
-        }
+    def secret_status(self) -> Dict[str, Dict[str, Any]]:
+        """Safe diagnostic status — ONLY boolean availability & source tag (never values/prefixes/lengths)."""
+        return mask_secret_status(("APIFY_TOKEN", "EXA_API_KEY", "APIFY_ACTOR_ID"))
 
 
 def ensure_dirs() -> None:

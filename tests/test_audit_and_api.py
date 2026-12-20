@@ -62,6 +62,10 @@ def test_api_health_research_and_traversal_guard():
     assert h.status_code == 200
     body = h.json()
     assert "apify_api_" not in str(body)
+    assert "apify_actor_id" not in body.get("plugins", {})
+    assert "secret_status" in body
+    for info in body["secret_status"].values():
+        assert set(info.keys()) == {"available", "source"}
     assert "presets" in body and "global_mix" in body["presets"]
 
     res = client.get("/api/research")

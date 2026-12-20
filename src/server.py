@@ -29,7 +29,8 @@ from src.branding import AUTHOR_LINKS, LIVE_PROJECTS, compute_verdict_and_move_r
 from src.config import CACHE_DIR, DATA_RUNS_DIR, PRESETS, REPORTS_RUNS_DIR, Settings, ensure_dirs
 from src.pipeline import run_pipeline
 from src.research_data import get_structured_research
-from src.utils import read_json, redact_secrets
+from src.secrets_helper import install_log_redaction_filter, redact_sensitive_text
+from src.utils import read_json
 
 STATIC_DIR = Path(__file__).resolve().parent / "ui" / "static"
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
@@ -41,6 +42,8 @@ _ALLOWED_CSVS = {
     "after_hours_snapshot": "after_hours_snapshot.csv",
     "resolved_assets": "resolved_assets.csv",
 }
+
+install_log_redaction_filter()
 
 app = FastAPI(title="Xestal Global Alpha", version=__version__)
 if STATIC_DIR.exists():
@@ -56,7 +59,7 @@ _JOBS: Dict[str, Dict[str, Any]] = {}
 class RunJobRequest(BaseModel):
     tickers: str = Field(..., min_length=1, max_length=500, description="Comma-separated symbols or company names")
     interval: Literal["1d", "1h"] = "1d"
-    horizon: Literal[1, 3, 5] = 1
+    horizon: int = Field(default=1, ge=1, le=20, description="Forecast horizon in bars/days (1 to 20)")
     mode: Literal["live", "cached"] = "live"
     skip_sentiment: bool = False
     use_apify: bool = False
@@ -158,7 +161,7 @@ def _run_job_worker(job_id: str, req: RunJobRequest) -> None:
         entry = {
             "ts": datetime.now(timezone.utc).strftime("%H:%M:%SZ"),
             "level": level,
-            "msg": redact_secrets(msg, secret_tuple),
+            "msg": redact_sensitive_text(msg, secret_tuple),
         }
         with _JOBS_LOCK:
             job = _JOBS.get(job_id)
@@ -171,7 +174,7 @@ def _run_job_worker(job_id: str, req: RunJobRequest) -> None:
             if job is not None:
                 job["stage"] = stage
                 job["pct"] = pct
-                job["message"] = redact_secrets(msg, secret_tuple)
+                job["message"] = redact_sensitive_text(msg, secret_tuple)
 
     with _JOBS_LOCK:
         _JOBS[job_id]["status"] = "running"
@@ -204,7 +207,7 @@ def _run_job_worker(job_id: str, req: RunJobRequest) -> None:
             _JOBS[job_id]["run_slug"] = slug
             _JOBS[job_id]["finished_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     except Exception as exc:
-        safe_err = redact_secrets(f"{type(exc).__name__}: {exc}", secret_tuple)
+        safe_err = redact_sensitive_text(f"{type(exc).__name__}: {exc}", secret_tuple)
         _log("ERROR", safe_err)
         with _JOBS_LOCK:
             _JOBS[job_id]["status"] = "failed"
@@ -232,7 +235,6 @@ def api_health() -> Dict[str, Any]:
         "plugins": {
             "apify_configured": bool(settings.apify_token and settings.apify_actor_id),
             "apify_token_set": bool(settings.apify_token),
-            "apify_actor_id": settings.apify_actor_id or None,
             "apify_proxy_group": settings.apify_proxy_group,
             "exa_configured": bool(settings.exa_api_key),
         },
@@ -426,6 +428,7 @@ def main() -> None:
     import uvicorn
 
     ensure_dirs()
+    install_log_redaction_filter()
     uvicorn.run("src.server:app", host="127.0.0.1", port=8000, reload=False)
 
 

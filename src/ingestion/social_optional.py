@@ -17,6 +17,7 @@ from typing import Dict, List, Tuple
 import httpx
 
 from src.config import CACHE_DIR, Settings
+from src.secrets_helper import redact_sensitive_text
 from src.utils import parse_compact_count, read_json, retry_call, write_json
 from src.validator import MarketItem, ResolvedAsset, build_market_item
 
@@ -72,7 +73,7 @@ def fetch_custom_apify_actor(
     except Exception as exc:
         resp = getattr(exc, "response", None)
         code = getattr(resp, "status_code", None)
-        logger.warning("Custom Apify Actor call failed (%s): %s (status=%s)", actor_id, type(exc).__name__, code)
+        logger.warning("Custom Apify Actor call failed: %s (status=%s)", type(exc).__name__, code)
         return [], f"error:{type(exc).__name__}" + (f"_{code}" if code else "")
 
     if not isinstance(rows, list):
@@ -194,8 +195,11 @@ def fetch_apify_cheerio_fallback(
             r.raise_for_status()
             rows = r.json()
     except Exception as exc:
-        logger.warning("Apify cheerio fallback failed: %s", exc)
-        return [], f"error:{type(exc).__name__}"
+        resp = getattr(exc, "response", None)
+        code = getattr(resp, "status_code", None)
+        safe_exc = redact_sensitive_text(exc, (settings.apify_token, settings.exa_api_key))
+        logger.warning("Apify cheerio fallback failed (status=%s): %s", code, safe_exc)
+        return [], f"error:{type(exc).__name__}" + (f"_{code}" if code else "")
 
     items: List[MarketItem] = []
     if isinstance(rows, list):
@@ -256,7 +260,10 @@ def fetch_exa_news(
                 r.raise_for_status()
                 results = r.json().get("results") or []
             except Exception as exc:
-                logger.warning("Exa.ai query failed for %s: %s", asset.ticker, exc)
+                resp = getattr(exc, "response", None)
+                code = getattr(resp, "status_code", None)
+                safe_exc = redact_sensitive_text(exc, (settings.apify_token, settings.exa_api_key))
+                logger.warning("Exa.ai query failed for %s (status=%s): %s", asset.ticker, code, safe_exc)
                 continue
 
             for res in results:

@@ -167,7 +167,7 @@
     }
 
     const parts = [];
-    parts.push(`Apify: ${p.apify_configured ? `ready (${p.apify_actor_id}, proxy=${p.apify_proxy_group})` : (p.apify_token_set ? "token set / no actor id" : "unset")}`);
+    parts.push(`Apify: ${p.apify_configured ? `ready (custom actor, proxy=${p.apify_proxy_group || "NONE"})` : (p.apify_token_set ? "token set / no actor id" : "unset")}`);
     parts.push(`Exa: ${p.exa_configured ? "ready" : "unset"}`);
     el("plugin-status-line").textContent = parts.join(" · ");
 
@@ -281,6 +281,12 @@
   }
 
   // --- Executive KPI Strip ---
+  function horizonTag(mfOrRow, mfFallback) {
+    const h = Number((mfOrRow && (mfOrRow.horizon_bars ?? mfOrRow.horizon)) ?? (mfFallback && mfFallback.horizon) ?? 1) || 1;
+    const iv = String((mfOrRow && mfOrRow.interval) ?? (mfFallback && mfFallback.interval) ?? "1d");
+    return `+${h}${iv === "1d" ? "d" : "h"}`;
+  }
+
   function renderKpiStrip() {
     const run = state.activeRun;
     if (!run || !run.summary || !run.summary.length) {
@@ -310,7 +316,7 @@
       <div class="kpi-card">
         <div class="kpi-label">${rows.length === 1 ? "OOS Price RMSE%" : "Median Price RMSE%"}</div>
         <div class="kpi-val">${medRmse !== null ? `${medRmse.toFixed(3)}%` : "—"}</div>
-        <div class="kpi-sub">${rows.length} asset(s) · ${esc(mf.interval)} +${esc(mf.horizon)}b</div>
+        <div class="kpi-sub">${rows.length} asset(s) · ${esc(mf.interval)} ${esc(horizonTag(mf))}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">${rows.length === 1 ? "ΔRMSE% vs Naive" : "Best ΔRMSE% vs Naive"}</div>
@@ -401,7 +407,7 @@
 
       const ths = cols.map((c) => {
         const mark = st && st.key === c.key ? (st.asc ? " ▲" : " ▼") : "";
-        return `<th class="sortable ${c.num ? "num" : ""}" data-ex="${esc(exLabel)}" data-key="${esc(c.key)}">${esc(c.label)}${mark}</th>`;
+        return `<th class="sortable ${c.num ? "num" : ""}" data-ex="${esc(exLabel)}" data-key="${esc(c.key)}">${esc(c.label).replace(/σ/g, '<span class="keep-case">σ</span>')}${mark}</th>`;
       }).join("");
 
       const trs = sorted.map((r) => {
@@ -535,11 +541,12 @@
       <circle cx="${fx.toFixed(1)}" cy="${yOf(fClose).toFixed(1)}" r="4.8" fill="#10b981" stroke="#f8fafc" stroke-width="2"/>
     ` : "";
 
+    const hTag = horizonTag(row, state.activeRun && state.activeRun.manifest);
     return `
       <div class="chart-legend">
         <span><span class="legend-dot" style="background:#38bdf8"></span>Close (${esc(row.currency)})</span>
         <span><span class="legend-dot" style="background:#fbbf24"></span>OOS Pred (${esc(row.best_reg_model)})</span>
-        <span><span class="legend-dot" style="background:#10b981"></span>n+1 Forecast (±1×RMSE)</span>
+        <span><span class="legend-dot" style="background:#10b981"></span>n${esc(hTag)} Forecast (±1×RMSE)</span>
         <span><span class="legend-dot" style="background:#f87171"></span>R1</span>
         <span><span class="legend-dot" style="background:#34d399"></span>S1</span>
       </div>
@@ -727,11 +734,12 @@
     `).join("");
 
     const ahItems = art.after_hours_items || [];
+    const dtHTag = horizonTag(row, state.activeRun && state.activeRun.manifest);
     const ladderRows = [
       { cls: "is-res", label: "Resistance R2", val: pivots.R2 },
       { cls: "is-res", label: "Resistance R1", val: pivots.R1 },
       { cls: "is-pivot", label: "Classic Pivot P", val: pivots.P },
-      { cls: "is-fcst", label: `n+1 Forecast (${fmtPct(row.pred_ret_pct, 2)})`, val: row.pred_close },
+      { cls: "is-fcst", label: `n${dtHTag} Forecast (${fmtPct(row.pred_ret_pct, 2)})`, val: row.pred_close },
       { cls: "is-curr", label: "Last Close", val: row.last_close },
       { cls: "is-sup", label: "Support S1", val: pivots.S1 },
       { cls: "is-sup", label: "Support S2", val: pivots.S2 },
@@ -756,12 +764,12 @@
           <div class="kpi-sub">${esc(row.model_tilt || "Neutral")} · ${esc(row.position)}</div>
         </div>
         <div>
-          <div class="kpi-label">Kitna Badhega (+1σ OOS)</div>
+          <div class="kpi-label">Kitna Badhega (+1<span class="keep-case">σ</span> OOS)</div>
           <div class="kpi-val val-pos" style="font-size:17px;">+${fmtNum(row.upside_ccy, 2)} ${esc(row.currency)}</div>
           <div class="kpi-sub">+${fmtNum(row.upside_pct, 2)}% (uncertainty band)</div>
         </div>
         <div>
-          <div class="kpi-label">Kitna Girega (−1σ OOS)</div>
+          <div class="kpi-label">Kitna Girega (−1<span class="keep-case">σ</span> OOS)</div>
           <div class="kpi-val val-neg" style="font-size:17px;">${fmtNum(row.downside_ccy, 2)} ${esc(row.currency)}</div>
           <div class="kpi-sub">${fmtNum(row.downside_pct, 2)}% (uncertainty band)</div>
         </div>
@@ -773,7 +781,7 @@
           </div>
           <div class="range-track">
             <div class="range-marker" style="left:${lastPos.toFixed(1)}%;" title="Last Close"></div>
-            <div class="range-marker range-marker-pred" style="left:${predPos.toFixed(1)}%;" title="n+1 Forecast"></div>
+            <div class="range-marker range-marker-pred" style="left:${predPos.toFixed(1)}%;" title="n${esc(dtHTag)} Forecast"></div>
           </div>
         </div>
       </div>
@@ -795,7 +803,7 @@
 
       <div class="grid-detail">
         <section class="panel">
-          <h3>Price History, OOS Forecast Overlay &amp; n+1 Band (±1×OOS RMSE)</h3>
+          <h3>Price History, OOS Forecast Overlay &amp; n${esc(dtHTag)} Band (±1×OOS RMSE)</h3>
           <div class="chart-box">${buildPriceSvg(art.ohlcv_tail || [], art.oos_series || [], row, pivots)}</div>
           <div class="kv-list" style="margin-top:12px;">
             <div class="kv-item"><span>Forecast Band (±1×RMSE)</span><strong>${fmtNum(row.band_low, 2)} – ${fmtNum(row.band_high, 2)} ${esc(row.currency)}</strong></div>
@@ -1113,10 +1121,12 @@
     const tickers = el("input-tickers").value.trim();
     if (!tickers) return;
 
+    const horizonVal = Math.max(1, Math.min(20, Math.round(Number(el("input-horizon").value) || 1)));
+    el("input-horizon").value = String(horizonVal);
     const payload = {
       tickers,
       interval: el("input-interval").value,
-      horizon: Number(el("input-horizon").value),
+      horizon: horizonVal,
       mode: el("input-mode").value,
       skip_sentiment: !el("chk-sentiment").checked,
       use_apify: el("chk-apify").checked && !el("chk-apify").disabled,

@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import html
 import importlib.util
-import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -30,9 +29,11 @@ from src.branding import (
 )
 from src.config import CACHE_DIR, DATA_RUNS_DIR, PRESETS, REPORTS_DIR, REPORTS_RUNS_DIR, Settings, ensure_dirs
 from src.research_data import get_structured_research
+from src.secrets_helper import install_log_redaction_filter, mask_secret_status, redact_sensitive_text
 from src.utils import read_json, sanitize_http_url
 
 ensure_dirs()
+install_log_redaction_filter()
 
 st.set_page_config(
     page_title=f"{BRAND_NAME} — Quantitative Terminal",
@@ -40,14 +41,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
-# Optional bridge for Streamlit Community Cloud Secrets (never printed or logged)
-try:
-    for _key in ("APIFY_TOKEN", "APIFY_ACTOR_ID", "APIFY_PROXY_GROUP", "EXA_API_KEY", "SEC_USER_AGENT"):
-        if _key in st.secrets and not os.environ.get(_key):
-            os.environ[_key] = str(st.secrets[_key])
-except Exception:
-    pass
 
 _HAS_HF_STACK = bool(importlib.util.find_spec("torch") and importlib.util.find_spec("transformers"))
 
@@ -81,6 +74,47 @@ st.markdown(
         animation: floatGlow 18s ease-in-out infinite;
         color: #eef4fb;
       }
+      [data-testid="stAppViewContainer"] {
+        background: transparent !important;
+      }
+      [data-testid="stDecoration"] {
+        display: none !important;
+      }
+      header[data-testid="stHeader"],
+      [data-testid="stHeader"] {
+        background: transparent !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border-bottom: none !important;
+        height: 2.85rem !important;
+        z-index: 999 !important;
+      }
+      [data-testid="stToolbar"] {
+        top: 0.25rem !important;
+        right: 0.75rem !important;
+        gap: 0.25rem !important;
+        color: #cbd5e1 !important;
+      }
+      [data-testid="stToolbar"] button,
+      [data-testid="stToolbar"] a,
+      [data-testid="stExpandSidebarButton"] button,
+      [data-testid="stExpandSidebarButton"] {
+        color: #cbd5e1 !important;
+        border-radius: 10px !important;
+        transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease !important;
+      }
+      [data-testid="stToolbar"] button:hover,
+      [data-testid="stToolbar"] a:hover,
+      [data-testid="stExpandSidebarButton"] button:hover,
+      [data-testid="stExpandSidebarButton"]:hover {
+        background: rgba(56, 189, 248, 0.15) !important;
+        color: #f8fafc !important;
+      }
+      [data-testid="stMainBlockContainer"],
+      .main .block-container {
+        padding-top: 2.6rem !important;
+        padding-bottom: 2rem !important;
+      }
       [data-testid="stSidebar"] {
         background: linear-gradient(180deg, rgba(19, 28, 46, 0.82), rgba(10, 15, 27, 0.88));
         backdrop-filter: blur(22px) saturate(150%);
@@ -102,6 +136,16 @@ st.markdown(
         animation: logoLift 4.8s ease-in-out infinite;
         flex-shrink:0;
       }
+      .xa-logo {
+        width: 48px; height: 48px; padding: 3px; border-radius: 14px; flex-shrink: 0;
+        background: linear-gradient(155deg, rgba(32, 46, 72, 0.9), rgba(15, 22, 38, 0.95));
+        box-shadow: 6px 10px 18px -8px rgba(0,0,0,0.72), inset 1px 1px 2px rgba(255,255,255,0.14), inset -2px -2px 5px rgba(0,0,0,0.48);
+      }
+      .xa-sidebar-brand {
+        display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+      }
+      .xa-sidebar-brand-name { font-size: 15px; font-weight: 700; color: #eef4fb; line-height: 1.2; }
+      .xa-sidebar-brand-meta { font-size: 11.5px; color: #9aa6b5; margin-top: 3px; font-family: ui-monospace, Consolas, monospace; }
       .xa-logo svg, .xa-logo-wrap svg { width:100%; height:100%; display:block; border-radius:12px; }
       .xa-live-dot {
         position:absolute; top:4px; right:4px; width:8px; height:8px; border-radius:50%;
@@ -208,6 +252,91 @@ st.markdown(
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
       }
+      /* === Full Mobile-Responsive Layout (360px - 768px) === */
+      [data-testid="stTabs"] [role="tablist"] {
+        overflow-x: auto !important;
+        flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      [data-testid="stTabs"] [role="tablist"]::-webkit-scrollbar { display: none; }
+      [data-testid="stTabs"] button[role="tab"] {
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        min-height: 40px !important;
+      }
+      [data-testid="stDataFrame"] {
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+      }
+      @media (max-width: 768px) {
+        [data-testid="stMainBlockContainer"],
+        .main .block-container {
+          padding-top: 2.3rem !important;
+          padding-left: 0.85rem !important;
+          padding-right: 0.85rem !important;
+          padding-bottom: 1.5rem !important;
+        }
+        [data-testid="stHorizontalBlock"] {
+          flex-wrap: wrap !important;
+          gap: 0.65rem !important;
+        }
+        [data-testid="stHorizontalBlock"] > [data-testid="column"],
+        [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+          min-width: 100% !important;
+          flex: 1 1 100% !important;
+          width: 100% !important;
+        }
+        .xa-header {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 10px;
+          padding: 14px 15px;
+          border-radius: 18px;
+        }
+        .xa-logo-wrap { width: 40px; height: 40px; border-radius: 12px; }
+        .xa-title { font-size: 18px; line-height: 1.25; }
+        .xa-sub { font-size: 13px; line-height: 1.4; }
+        .xa-pill { font-size: 12px; padding: 5px 11px; margin-bottom: 4px; }
+        .xa-card { padding: 13px 15px; border-radius: 16px; margin-bottom: 8px; }
+        .xa-kpi-label { font-size: 11.5px; }
+        .xa-kpi-val { font-size: 20px; }
+        .xa-kpi-sub { font-size: 12.5px; }
+        .xa-verdict-box {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 12px;
+          padding: 14px 15px;
+          border-radius: 18px;
+        }
+        .xa-verdict-word { font-size: 20px; padding: 6px 16px; }
+        .xa-ladder-row {
+          font-size: 13.5px;
+          padding: 10px 13px;
+          min-height: 44px;
+          align-items: center;
+        }
+        .xa-proj-card { min-height: auto; padding: 13px 15px; }
+        .xa-proj-card a { font-size: 14px; }
+        .xa-proj-desc { font-size: 13px; }
+        .xa-sidebar-links a { font-size: 13px; padding: 9px 12px; min-height: 40px; display: flex; align-items: center; }
+        .stButton > button,
+        .stDownloadButton > button,
+        .stLinkButton > a {
+          min-height: 44px !important;
+          font-size: 14px !important;
+        }
+        input, select, textarea { font-size: 14px !important; }
+      }
+      @media (max-width: 480px) {
+        .xa-title { font-size: 16.5px; }
+        .xa-range-labels {
+          flex-direction: column !important;
+          gap: 3px !important;
+          font-size: 12px !important;
+        }
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -299,7 +428,34 @@ def _enrich_verdicts(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _plot_price_chart(ohlcv_tail: List[Dict], oos_series: List[Dict], row: pd.Series, pivots: Dict[str, float]) -> plt.Figure:
+def _horizon_label(interval: Any, horizon: Any) -> str:
+    try:
+        h = int(horizon)
+    except Exception:
+        h = 1
+    unit = "d" if str(interval) == "1d" else "h"
+    return f"+{h}{unit}"
+
+
+def _forecast_step_ts(dates: pd.DatetimeIndex, interval: str, horizon: int) -> pd.Timestamp:
+    last_ts = dates[-1]
+    h = max(1, int(horizon))
+    if interval == "1d":
+        return last_ts + pd.tseries.offsets.BDay(h)
+    step = (dates[-1] - dates[-2]) if len(dates) >= 2 else pd.Timedelta(hours=1)
+    return last_ts + step * h
+
+
+def _plot_price_chart(
+    ohlcv_tail: List[Dict],
+    oos_series: List[Dict],
+    row: pd.Series,
+    pivots: Dict[str, float],
+    *,
+    interval: str = "1d",
+    horizon: int = 1,
+) -> plt.Figure:
+    h_lbl = _horizon_label(interval, horizon)
     fig, ax = plt.subplots(figsize=(8.6, 3.8))
     fig.patch.set_facecolor("#0a0e14")
     ax.set_facecolor("#10151d")
@@ -319,9 +475,8 @@ def _plot_price_chart(ohlcv_tail: List[Dict], oos_series: List[Dict], row: pd.Se
         if mask.any():
             ax.plot(od[mask], np.array(oc)[mask], color="#d29922", linestyle="--", linewidth=1.1, label=f"OOS {row.get('best_reg_model', '')}")
 
-    step = (dates[-1] - dates[-2]) if len(dates) >= 2 else pd.Timedelta(days=1)
-    nxt = dates[-1] + step
-    ax.scatter([nxt], [float(row["pred_close"])], color="#e6edf3", edgecolor="#3b82f6", s=44, zorder=5, label="n+1 Forecast")
+    nxt = _forecast_step_ts(dates, interval=interval, horizon=horizon)
+    ax.scatter([nxt], [float(row["pred_close"])], color="#e6edf3", edgecolor="#3b82f6", s=44, zorder=5, label=f"n{h_lbl} Forecast")
     ax.vlines(nxt, float(row["band_low"]), float(row["band_high"]), color="#6aa9f7", linewidth=2.4, alpha=0.75, label="±1×OOS RMSE")
 
     if pivots.get("R1"):
@@ -332,7 +487,7 @@ def _plot_price_chart(ohlcv_tail: List[Dict], oos_series: List[Dict], row: pd.Se
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
     fig.autofmt_xdate(rotation=18)
     ax.legend(loc="upper left", fontsize=7.5, facecolor="#0a0e14", edgecolor="#202a38", labelcolor="#c9d6e5", ncol=3)
-    ax.set_title(f"{row['ticker']} — Price, OOS Forecast & Pivot Levels", color="#e6edf3", fontsize=10, pad=8)
+    ax.set_title(f"{row['ticker']} — Price, OOS Overlay & {h_lbl} Forecast", color="#e6edf3", fontsize=10, pad=8)
     return fig
 
 
@@ -388,13 +543,24 @@ def _cache_summary() -> Dict[str, Any]:
 
 
 # --- Sidebar: Brand, Author Links, Run Selector & Safe Pipeline Runner ---
-settings = Settings.from_env()
+base_settings = Settings.from_env()
+install_log_redaction_filter((base_settings.apify_token, base_settings.exa_api_key))
+secret_status = mask_secret_status(("APIFY_TOKEN", "APIFY_ACTOR_ID", "EXA_API_KEY"))
 logo_svg = load_logo_svg()
 
 with st.sidebar:
-    if logo_svg:
-        st.markdown(f'<div class="xa-logo" style="margin-bottom:8px;">{logo_svg}</div>', unsafe_allow_html=True)
-    st.markdown(f"**{BRAND_NAME}**  \n`v{__version__}` · CPU-first")
+    st.markdown(
+        f"""
+        <div class="xa-sidebar-brand">
+          <div class="xa-logo">{logo_svg}</div>
+          <div>
+            <div class="xa-sidebar-brand-name">{_esc(BRAND_NAME)}</div>
+            <div class="xa-sidebar-brand-meta">v{_esc(__version__)} · CPU-first</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.markdown(
         '<div class="xa-sidebar-links">'
         + "".join(
@@ -420,8 +586,24 @@ with st.sidebar:
     default_tks = ", ".join(PRESETS[preset_pick]) if preset_pick != "custom" else "RELIANCE.NS, AAPL"
     tickers_input = st.text_input("Tickers / Company Names", value=default_tks)
     c1, c2 = st.columns(2)
-    interval = c1.selectbox("Interval", ["1d", "1h"], index=0)
-    horizon = c2.selectbox("Horizon (bars)", [1, 3, 5], index=0)
+    interval = c1.selectbox("Data Interval", ["1d", "1h"], index=0)
+    horizon_unit_lbl = "trading days" if interval == "1d" else "1h bars"
+    horizon_preset = c2.selectbox(
+        "Horizon Preset",
+        ["1", "3", "5", "7", "10", "14", "20", "Custom"],
+        index=0,
+    )
+    if horizon_preset == "Custom":
+        horizon = st.slider(
+            f"Forecast Horizon ({horizon_unit_lbl})",
+            min_value=1,
+            max_value=20,
+            value=5,
+            step=1,
+        )
+    else:
+        horizon = int(horizon_preset)
+    st.caption(f"Selected horizon: **`n+{horizon}{'d' if interval == '1d' else 'h'}`** ({horizon} {horizon_unit_lbl} · zero-leakage purge gap = {horizon + max(2, horizon)} bars)")
     mode = st.selectbox("Mode", ["live", "cached"], index=0)
 
     if _HAS_HF_STACK:
@@ -430,15 +612,40 @@ with st.sidebar:
         skip_sent = True
         st.caption("HF/PyTorch not installed in this lean runtime — running fast price+news mode (`--skip-sentiment`).")
 
-    apify_ready = bool(settings.apify_token and settings.apify_actor_id)
-    exa_ready = bool(settings.exa_api_key)
+    byok_apify = ""
+    byok_actor_id = ""
+    byok_exa = ""
+    with st.expander("Optional Session Keys (In-Memory Only)", expanded=False):
+        st.caption("Keys entered here stay strictly in memory for this session — never saved to disk, env, logs, or reports.")
+        byok_apify = st.text_input("APIFY_TOKEN", value="", type="password", autocomplete="off")
+        byok_actor_id = st.text_input("APIFY_ACTOR_ID (optional)", value="", type="password", autocomplete="off")
+        byok_exa = st.text_input("EXA_API_KEY", value="", type="password", autocomplete="off")
+
+    ephemeral_overrides = {
+        k: v for k, v in (
+            ("APIFY_TOKEN", byok_apify),
+            ("APIFY_ACTOR_ID", byok_actor_id),
+            ("EXA_API_KEY", byok_exa),
+        )
+        if v and v.strip()
+    }
+    run_settings = Settings.from_env(overrides=ephemeral_overrides) if ephemeral_overrides else base_settings
+
+    apify_ready = bool(run_settings.apify_token and run_settings.apify_actor_id)
+    exa_ready = bool(run_settings.exa_api_key)
     allow_credits = st.checkbox("Allow optional paid/credit APIs (Apify/Exa)", value=False)
     use_apify = st.checkbox("Use Apify Actor", value=False, disabled=not (allow_credits and apify_ready))
     use_exa = st.checkbox("Use Exa.ai", value=False, disabled=not (allow_credits and exa_ready))
     st.caption(
-        f"Apify: {'configured' if apify_ready else 'unset'} (`{settings.apify_proxy_group}`) · "
-        f"Exa: {'configured' if exa_ready else 'unset'}"
+        "Runtime keys — "
+        + " · ".join(
+            f"`{k}`: {'set' if info['available'] else 'unset'} ({info['source']})"
+            for k, info in secret_status.items()
+        )
+        + f" · Proxy: `{run_settings.apify_proxy_group}`"
     )
+    if ephemeral_overrides:
+        st.caption("Session override active in memory only (not persisted).")
 
     if st.button("Run Analysis", type="primary", use_container_width=True):
         parsed = [t.strip() for t in tickers_input.split(",") if t.strip()]
@@ -457,11 +664,16 @@ with st.sidebar:
                         skip_sentiment=skip_sent,
                         use_apify=use_apify,
                         use_exa=use_exa,
+                        settings=run_settings,
                     )
                     st.success(f"Completed: `{res['manifest']['run_slug']}`")
                     st.rerun()
                 except Exception as exc:
-                    st.error(f"Run failed: {type(exc).__name__}: {exc}")
+                    safe_err = redact_sensitive_text(
+                        f"{type(exc).__name__}: {exc}",
+                        (run_settings.apify_token, run_settings.exa_api_key, byok_apify, byok_exa),
+                    )
+                    st.error(f"Run failed: {safe_err}")
 
 # --- Main Brand Header ---
 run_bundle = _load_run_bundle(selected_slug) if selected_slug else None
@@ -507,6 +719,15 @@ with tabs[0]:
     else:
         mf = run_bundle["manifest"]
         sdf = _enrich_verdicts(run_bundle["summary_df"])
+        run_interval = str(mf.get("interval", "1d"))
+        run_horizon = int(mf.get("horizon", 1))
+        h_lbl = _horizon_label(run_interval, run_horizon)
+
+        # Honest warning if any ticker lacked enough history for the chosen horizon
+        for tk_key, oos_info in (run_bundle.get("oos_metrics") or {}).items():
+            st_code = oos_info.get("status", "ok")
+            if st_code != "ok":
+                st.warning(f"**{tk_key}** (`{st_code}`): {oos_info.get('status_message') or 'Insufficient history for requested horizon.'}")
 
         deltas = pd.to_numeric(sdf["oos_delta_rmse_vs_naive_pct"], errors="coerce").dropna()
         rmses = pd.to_numeric(sdf["oos_price_rmse_pct"], errors="coerce").dropna()
@@ -515,7 +736,7 @@ with tabs[0]:
         actionable = int((sdf["position"].isin(["Long", "Short"])).sum())
 
         k1, k2, k3, k4, k5 = st.columns(5)
-        k1.markdown(f'<div class="xa-card"><div class="xa-kpi-label">Median Price RMSE%</div><div class="xa-kpi-val">{rmses.median():.3f}%</div><div class="xa-kpi-sub">{len(sdf)} asset(s) · {mf.get("interval")} +{mf.get("horizon")}b</div></div>', unsafe_allow_html=True)
+        k1.markdown(f'<div class="xa-card"><div class="xa-kpi-label">Median Price RMSE%</div><div class="xa-kpi-val">{rmses.median():.3f}%</div><div class="xa-kpi-sub">{len(sdf)} asset(s) · {run_interval} {h_lbl}</div></div>', unsafe_allow_html=True)
         bd = deltas.min() if len(deltas) else 0.0
         k2.markdown(f'<div class="xa-card"><div class="xa-kpi-label">Best ΔRMSE vs Naive</div><div class="xa-kpi-val {"xa-pos" if bd < 0 else "xa-neg"}">{bd:+.3f}%</div><div class="xa-kpi-sub">&lt; 0% beats naive_persistence</div></div>', unsafe_allow_html=True)
         k3.markdown(f'<div class="xa-card"><div class="xa-kpi-label">Median Spearman IC</div><div class="xa-kpi-val">{ics.median():+.3f}</div><div class="xa-kpi-sub">Predicted vs realized rank</div></div>', unsafe_allow_html=True)
@@ -596,6 +817,12 @@ with tabs[1]:
         pivots = an.get("pivots") or {k: row.get(k, 0.0) for k in ("S2", "S1", "P", "R1", "R2")}
         oos_meta = run_bundle["oos_metrics"].get(tk_pick, {})
 
+        mf_dt = run_bundle["manifest"]
+        dt_interval = str(mf_dt.get("interval", "1d"))
+        dt_horizon = int(row.get("horizon_bars") if pd.notna(row.get("horizon_bars")) else mf_dt.get("horizon", 1))
+        dt_hlbl = _horizon_label(dt_interval, dt_horizon)
+        if oos_meta.get("status", "ok") != "ok":
+            st.warning(f"**{tk_pick}** (`{oos_meta.get('status')}`): {oos_meta.get('status_message') or 'Insufficient history for requested horizon.'}")
         vd = compute_verdict_and_move_range(
             position=str(row.get("position", "Flat / No Trade")),
             last_close=float(row["last_close"]),
@@ -614,25 +841,25 @@ with tabs[1]:
             f"""
             <div class="xa-verdict-box">
               <div>
-                <div class="xa-kpi-label">One-Word Verdict (OOS-Gated)</div>
+                <div class="xa-kpi-label">One-Word Verdict ({_esc(dt_hlbl)})</div>
                 <span class="xa-verdict-word {_verdict_cls(vd['verdict'])}">{vd['verdict']}</span>
               </div>
               <div>
-                <div class="xa-kpi-label">Expected Move (Point Estimate)</div>
+                <div class="xa-kpi-label">Expected Move ({_esc(dt_hlbl)} Point)</div>
                 <div class="xa-mono" style="font-size:16px;font-weight:700;">{vd['expected_change_ccy']:+.2f} {_esc(ccy)} ({vd['expected_change_pct']:+.2f}%) · {_esc(vd['tilt'])}</div>
               </div>
               <div>
-                <div class="xa-kpi-label">Kitna Badhega (+1σ Band)</div>
+                <div class="xa-kpi-label">Kitna Badhega (+1<span style="text-transform:none;">σ</span> Band)</div>
                 <div class="xa-mono xa-pos" style="font-size:16px;font-weight:700;">+{vd['upside_ccy']:.2f} {_esc(ccy)} (+{vd['upside_pct']:.2f}%)</div>
               </div>
               <div>
-                <div class="xa-kpi-label">Kitna Girega (−1σ Band)</div>
+                <div class="xa-kpi-label">Kitna Girega (−1<span style="text-transform:none;">σ</span> Band)</div>
                 <div class="xa-mono xa-neg" style="font-size:16px;font-weight:700;">{vd['downside_ccy']:.2f} {_esc(ccy)} ({vd['downside_pct']:.2f}%)</div>
               </div>
               <div class="xa-range-bar">
-                <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#9aa6b5;margin-bottom:5px;" class="xa-mono">
+                <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#9aa6b5;margin-bottom:5px;" class="xa-mono xa-range-labels">
                   <span>−1σ Low: {_fmt(r_lo)}</span>
-                  <span>Last (white): {_fmt(row['last_close'])} · Forecast (emerald): {_fmt(row['pred_close'])}</span>
+                  <span>Last (white): {_fmt(row['last_close'])} · n{dt_hlbl} (emerald): {_fmt(row['pred_close'])}</span>
                   <span>+1σ High: {_fmt(r_hi)}</span>
                 </div>
                 <div class="xa-range-track">
@@ -644,14 +871,21 @@ with tabs[1]:
             """,
             unsafe_allow_html=True,
         )
-        st.caption(f"{vd['caveat']} | Gate reason: {row.get('position_reason', '—')} | Benchmark: `{row.get('benchmark_index')}` | TZ: `{row.get('timezone')}`")
+        st.caption(f"{vd['caveat']} | Horizon: `{dt_hlbl}` ({dt_horizon} {'trading day(s)' if dt_interval == '1d' else '1h bar(s)'}) | Gate: {row.get('position_reason', '—')} | Benchmark: `{row.get('benchmark_index')}`")
 
         left, right = st.columns([1.6, 1.0])
         with left:
             ohlcv_tail = art.get("ohlcv_tail") or []
             if ohlcv_tail:
-                fig = _plot_price_chart(ohlcv_tail, art.get("oos_series") or [], row, pivots)
-                st.pyplot(fig)
+                fig = _plot_price_chart(
+                    ohlcv_tail,
+                    art.get("oos_series") or [],
+                    row,
+                    pivots,
+                    interval=dt_interval,
+                    horizon=dt_horizon,
+                )
+                st.pyplot(fig, use_container_width=True)
                 plt.close(fig)
             else:
                 st.info("Legacy run without `ui_bundle.json` price tail. Re-run to render interactive price chart.")
@@ -661,7 +895,7 @@ with tabs[1]:
                 ("Resistance R2", pivots.get("R2"), "#d94141"),
                 ("Resistance R1", pivots.get("R1"), "#d94141"),
                 ("Classic Pivot P", pivots.get("P"), "#d29922"),
-                (f"n+1 Forecast ({row['pred_ret_pct']:+.2f}%)", row.get("pred_close"), "#6aa9f7"),
+                (f"n{dt_hlbl} Forecast ({row['pred_ret_pct']:+.2f}%)", row.get("pred_close"), "#6aa9f7"),
                 ("Last Close", row.get("last_close"), "#3b82f6"),
                 ("Support S1", pivots.get("S1"), "#2ea043"),
                 ("Support S2", pivots.get("S2"), "#2ea043"),
@@ -786,7 +1020,7 @@ with tabs[4]:
                 "generated_utc": r.get("generated_utc"),
                 "tickers": ", ".join(r.get("tickers_resolved", [])),
                 "interval": r.get("interval"),
-                "horizon": r.get("horizon"),
+                "horizon": _horizon_label(r.get("interval", "1d"), r.get("horizon", 1)),
                 "mode": r.get("mode"),
                 "source_tier": r.get("source_tier"),
             }

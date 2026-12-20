@@ -25,6 +25,26 @@ from src.features import ALL_FEATURE_COLS, TECHNICAL_FEATURE_COLS
 
 _LOGREG_USES_ALPHA = "alpha" in inspect.signature(LogisticRegression.__init__).parameters
 
+MIN_HORIZON = 1
+MAX_HORIZON = 20
+
+
+def validate_horizon(horizon: int) -> int:
+    """Validate requested forecast horizon strictly within [1, 20] bars/days."""
+    try:
+        h = int(horizon)
+    except Exception as exc:
+        raise ValueError(f"Horizon must be an integer between {MIN_HORIZON} and {MAX_HORIZON}.") from exc
+    if h < MIN_HORIZON or h > MAX_HORIZON:
+        raise ValueError(f"Horizon={h} is out of supported range [{MIN_HORIZON}, {MAX_HORIZON}].")
+    return h
+
+
+def _horizon_return_clip(horizon: int, *, base: float = 0.25, ceiling: float = 0.65) -> float:
+    """Scale return clipping gently with horizon so multi-day moves aren't artificially capped."""
+    h = max(1, int(horizon))
+    return min(ceiling, base + 0.02 * (h - 1))
+
 
 def _make_logreg(c_val: float) -> LogisticRegression:
     """Instantiate LogisticRegression cleanly across sklearn <1.10 (C) and >=1.10 (alpha=1/C)."""
@@ -77,7 +97,8 @@ def purged_walk_forward_splits(
 
 
 def _inner_purged_splits(n_train: int, *, horizon: int = 1, n_splits: int = 3) -> List[Tuple[np.ndarray, np.ndarray]]:
-    gap = max(1, horizon) + 1
+    h = max(1, int(horizon))
+    gap = h + max(1, min(3, h // 4 + 1))
     min_tr = max(20, int(n_train * 0.45))
     rem = n_train - min_tr - gap
     if rem < n_splits * 4:
@@ -207,8 +228,10 @@ def _eval_regression(
     naive_price_rmse: float,
     *,
     target_kind: str = "raw_return",
+    horizon: int = 1,
 ) -> Dict:
-    pred_ret_c = np.clip(pred_ret, -0.35, 0.35)
+    clip_lim = _horizon_return_clip(horizon, base=0.35, ceiling=0.75)
+    pred_ret_c = np.clip(pred_ret, -clip_lim, clip_lim)
     actual_close = curr_close * (1.0 + y_ret)
     pred_close = curr_close * (1.0 + pred_ret_c)
 
@@ -264,10 +287,13 @@ def run_walk_forward_modeling(
     n_splits: int = 5,
 ) -> Dict:
     """Train & evaluate all regression + classification families with strict purged walk-forward CV."""
+    horizon = validate_horizon(horizon)
     if feat_df is None or feat_df.empty or "current_close" not in feat_df.columns:
         return {
             "ticker": ticker,
+            "horizon": horizon,
             "status": "insufficient_history",
+            "status_message": f"No usable feature rows for +{horizon}-bar horizon (short or empty price history).",
             "n_trainable": 0,
             "n_oos": 0,
             "sent_coverage_pct": 0.0,
@@ -276,6 +302,7 @@ def run_walk_forward_modeling(
             "classification_metrics": [],
             "oos_predictions": pd.DataFrame(),
             "next_forecast": {
+                "horizon": horizon,
                 "last_bar_utc": "",
                 "last_close": 0.0,
                 "pred_close": 0.0,
@@ -301,22 +328,28 @@ def run_walk_forward_modeling(
                 "excess_delta_rmse_pct": 0.0,
                 "excess_roc_auc": 0.5,
                 "excess_spearman_ic": 0.0,
+                "bench_available": False,
             },
         }
 
     trainable = feat_df.dropna(subset=["target_ret", "target_dir"]).copy()
-    # Wait for initial rolling technical warm-up
-    trainable = trainable.iloc[25:].copy() if len(trainable) > 85 else trainable.copy()
+    # Wait for initial rolling technical warm-up only when history comfortably supports horizon
+    if len(trainable) > 85 + horizon:
+        trainable = trainable.iloc[25:].copy()
 
     sent_coverage_pct = (
         round(float(feat_df["has_sent"].mean() * 100.0), 2) if "has_sent" in feat_df.columns and len(feat_df) else 0.0
     )
-    if len(trainable) < 55:
-        last_close = float(feat_df["current_close"].iloc[-1])
+    purge_gap = max(1, horizon) + max(2, horizon)
+
+    def _insufficient_result(status: str, msg: str) -> Dict:
+        last_close_fb = float(feat_df["current_close"].iloc[-1])
         return {
             "ticker": ticker,
-            "status": "insufficient_history",
-            "n_trainable": len(trainable),
+            "horizon": horizon,
+            "status": status,
+            "status_message": msg,
+            "n_trainable": int(len(trainable)),
             "n_oos": 0,
             "sent_coverage_pct": sent_coverage_pct,
             "fold_bounds": [],
@@ -324,13 +357,14 @@ def run_walk_forward_modeling(
             "classification_metrics": [],
             "oos_predictions": pd.DataFrame(),
             "next_forecast": {
+                "horizon": horizon,
                 "last_bar_utc": str(feat_df.index[-1]),
-                "last_close": round(last_close, 4),
-                "pred_close": round(last_close, 4),
+                "last_close": round(last_close_fb, 4),
+                "pred_close": round(last_close_fb, 4),
                 "pred_ret_pct": 0.0,
                 "oos_rmse_band": 0.0,
-                "band_low": round(last_close, 4),
-                "band_high": round(last_close, 4),
+                "band_low": round(last_close_fb, 4),
+                "band_high": round(last_close_fb, 4),
                 "prob_up": 0.5,
                 "best_reg_model": "naive_persistence",
                 "best_clf_model": "majority_class",
@@ -349,8 +383,15 @@ def run_walk_forward_modeling(
                 "excess_delta_rmse_pct": 0.0,
                 "excess_roc_auc": 0.5,
                 "excess_spearman_ic": 0.0,
+                "bench_available": bool(feat_df["bench_available"].max() == 1) if "bench_available" in feat_df.columns else False,
             },
         }
+
+    if len(trainable) < 55:
+        return _insufficient_result(
+            "insufficient_history",
+            f"Only {len(trainable)} trainable bar(s) available (minimum 55 needed for purged walk-forward CV).",
+        )
 
     X_all = trainable[ALL_FEATURE_COLS].to_numpy(dtype=float)
     X_price = trainable[TECHNICAL_FEATURE_COLS].to_numpy(dtype=float)
@@ -365,7 +406,18 @@ def run_walk_forward_modeling(
     curr_close = trainable["current_close"].to_numpy(dtype=float)
     bar_dates = trainable.index
 
-    splits = purged_walk_forward_splits(len(trainable), n_splits=n_splits, horizon=horizon)
+    try:
+        splits = purged_walk_forward_splits(len(trainable), n_splits=n_splits, horizon=horizon)
+    except ValueError as exc:
+        return _insufficient_result(
+            "insufficient_history_for_horizon",
+            f"Horizon +{horizon} requires longer history for zero-leakage purged CV (gap={purge_gap} bars): {exc}. Horizon was NOT clamped.",
+        )
+    if len(splits) < 2:
+        return _insufficient_result(
+            "insufficient_history_for_horizon",
+            f"Only {len(splits)} valid purged CV fold(s) available for +{horizon} horizon (n_trainable={len(trainable)}, gap={purge_gap}). Try a shorter horizon or longer history; horizon was NOT clamped.",
+        )
 
     reg_preds: Dict[str, List[float]] = {
         "naive_persistence": [],
@@ -520,20 +572,20 @@ def run_walk_forward_modeling(
     arr_y_exc_dir = np.asarray(oos_y_exc_dir, dtype=int)
     arr_close = np.asarray(oos_close, dtype=float)
 
-    naive_metrics = _eval_regression("naive_persistence", arr_y_ret, np.asarray(reg_preds["naive_persistence"]), arr_close, 1.0)
+    naive_metrics = _eval_regression("naive_persistence", arr_y_ret, np.asarray(reg_preds["naive_persistence"]), arr_close, 1.0, horizon=horizon)
     naive_price_rmse = max(naive_metrics["price_rmse"], 1e-9)
     naive_metrics["delta_rmse_vs_naive_pct"] = 0.0
 
     reg_metrics = [naive_metrics]
     for nm in ("Ridge", "Ridge_price_only", "ElasticNet", "HistGBM", "RandomForest"):
-        reg_metrics.append(_eval_regression(nm, arr_y_ret, np.asarray(reg_preds[nm]), arr_close, naive_price_rmse))
+        reg_metrics.append(_eval_regression(nm, arr_y_ret, np.asarray(reg_preds[nm]), arr_close, naive_price_rmse, horizon=horizon))
 
-    naive_exc_m = _eval_regression("naive_excess", arr_y_exc, np.asarray(exc_preds["naive_excess"]), arr_close, 1.0, target_kind="excess_return")
+    naive_exc_m = _eval_regression("naive_excess", arr_y_exc, np.asarray(exc_preds["naive_excess"]), arr_close, 1.0, target_kind="excess_return", horizon=horizon)
     naive_exc_rmse = max(naive_exc_m["price_rmse"], 1e-9)
     naive_exc_m["delta_rmse_vs_naive_pct"] = 0.0
     reg_metrics.append(naive_exc_m)
     reg_metrics.append(
-        _eval_regression("Ridge_excess", arr_y_exc, np.asarray(exc_preds["Ridge_excess"]), arr_close, naive_exc_rmse, target_kind="excess_return")
+        _eval_regression("Ridge_excess", arr_y_exc, np.asarray(exc_preds["Ridge_excess"]), arr_close, naive_exc_rmse, target_kind="excess_return", horizon=horizon)
     )
 
     clf_metrics = [_eval_classification(nm, arr_y_dir, np.asarray(clf_probs[nm])) for nm in ("majority_class", "LogisticRegression", "HistGBM_clf", "RandomForest_clf")]
@@ -573,7 +625,9 @@ def run_walk_forward_modeling(
         pipe = Pipeline([("imp", SimpleImputer(strategy="median")), ("m", RandomForestRegressor(max_depth=4, min_samples_leaf=15, n_estimators=120, random_state=42, n_jobs=1))]).fit(X_all, y_ret)
         next_ret_hat = float(pipe.predict(X_latest)[0])
 
-    next_ret_hat = float(np.clip(next_ret_hat, -0.25, 0.25))
+    pred_clip = _horizon_return_clip(horizon, base=0.25, ceiling=0.65)
+    eval_clip = _horizon_return_clip(horizon, base=0.35, ceiling=0.75)
+    next_ret_hat = float(np.clip(next_ret_hat, -pred_clip, pred_clip))
     next_close_hat = last_close * (1.0 + next_ret_hat)
     oos_band = float(best_reg["price_rmse"])
 
@@ -599,7 +653,7 @@ def run_walk_forward_modeling(
             "actual_close": arr_close * (1.0 + arr_y_ret),
             "pred_ret_naive": reg_preds["naive_persistence"],
             "pred_ret_best": reg_preds[best_reg["model"]],
-            "pred_close_best": arr_close * (1.0 + np.clip(reg_preds[best_reg["model"]], -0.35, 0.35)),
+            "pred_close_best": arr_close * (1.0 + np.clip(reg_preds[best_reg["model"]], -eval_clip, eval_clip)),
             "actual_dir": arr_y_dir,
             "prob_up_best": clf_probs[best_clf["model"]],
             "actual_excess_ret": arr_y_exc,
@@ -613,7 +667,9 @@ def run_walk_forward_modeling(
 
     return {
         "ticker": ticker,
+        "horizon": horizon,
         "status": "ok",
+        "status_message": "",
         "n_trainable": int(len(trainable)),
         "n_oos": int(len(oos_df)),
         "sent_coverage_pct": sent_coverage_pct,
@@ -622,6 +678,7 @@ def run_walk_forward_modeling(
         "classification_metrics": clf_metrics,
         "oos_predictions": oos_df,
         "next_forecast": {
+            "horizon": horizon,
             "last_bar_utc": last_bar_ts,
             "last_close": round(last_close, 4),
             "pred_close": round(next_close_hat, 4),
